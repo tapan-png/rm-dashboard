@@ -1,0 +1,184 @@
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowRight, Loader2, Smartphone, TriangleAlert } from 'lucide-react'
+import { toast } from 'sonner'
+import { createSuggestion } from '@/api/suggestions'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ClientPicker } from '@/features/clients/ClientPicker'
+import { useAuth } from '@/hooks/useAuth'
+import { formatCompactINR, formatMobile, formatNumber, initials } from '@/lib/format'
+import { RISK_PROFILE_LABEL, type Client } from '@/types/client'
+import { PRODUCT_TYPE_LABEL, type Product } from '@/types/product'
+
+import { suitabilityWarnings, TRANSACTION_SLUG, type ProductAction } from './suitability'
+
+export function ProductActionDialog({
+  product,
+  action,
+  trigger,
+}: {
+  product: Product
+  action: ProductAction
+  trigger: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {open && <ActionBody product={product} action={action} onDone={() => setOpen(false)} />}
+    </Dialog>
+  )
+}
+
+function ActionBody({ product, action, onDone }: { product: Product; action: ProductAction; onDone: () => void }) {
+  const { profile } = useAuth()
+  const navigate = useNavigate()
+  const [client, setClient] = useState<Client | null>(null)
+  const sipAllowed = product.type === 'mf'
+  const [mode, setMode] = useState<'lumpsum' | 'sip'>('lumpsum')
+  const [amount, setAmount] = useState(0)
+  const [note, setNote] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const pickClient = (c: Client) => {
+    setClient(c)
+    setNote(`Hi ${c.name.split(' ')[0]}, as discussed, ${product.name} fits what we spoke about. Take a look in the app.`)
+  }
+
+  const warnings = client ? suitabilityWarnings(client, product, mode === 'lumpsum' ? amount : 0, action) : []
+  const minForMode = mode === 'sip' ? (product.minSip ?? 0) : product.minInvestment
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!client) return
+    if (action === 'invest') {
+      const params = new URLSearchParams({ client: client.id, product: product.id, mode, amount: String(amount) })
+      onDone()
+      navigate(`/transactions/${TRANSACTION_SLUG[product.type]}?${params.toString()}`)
+      return
+    }
+    setSaving(true)
+    try {
+      await createSuggestion({ clientId: client.id, productId: product.id, mode, amount, note }, profile.name)
+      toast.success(`Suggested ${product.name} on ${client.name.split(' ')[0]}’s Billions app.`)
+      onDone()
+    } catch {
+      toast.error('Couldn’t send the suggestion. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <DialogContent className="sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>{action === 'suggest' ? 'Suggest on the client’s app' : 'Invest for a client'}</DialogTitle>
+        <DialogDescription>
+          {product.name} · {PRODUCT_TYPE_LABEL[product.type].short}
+        </DialogDescription>
+      </DialogHeader>
+
+      {!client ? (
+        <ClientPicker onPick={pickClient} />
+      ) : (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <div className="flex items-center gap-3 rounded-lg border bg-muted/50 p-3">
+            <Avatar className="size-9">
+              <AvatarFallback className="text-xs">{initials(client.name)}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{client.name}</p>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {formatMobile(client.mobile)} · {RISK_PROFILE_LABEL[client.riskProfile]} risk profile
+              </p>
+            </div>
+            <Button type="button" variant="link" size="sm" onClick={() => setClient(null)}>
+              Change
+            </Button>
+          </div>
+
+          {sipAllowed && (
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              spacing={0}
+              value={mode}
+              onValueChange={(v) => v && setMode(v as 'lumpsum' | 'sip')}
+              className="w-full"
+            >
+              <ToggleGroupItem value="lumpsum" className="flex-1 data-[state=on]:border-primary data-[state=on]:bg-brand-50 data-[state=on]:text-brand-800">
+                One-time
+              </ToggleGroupItem>
+              <ToggleGroupItem value="sip" className="flex-1 data-[state=on]:border-primary data-[state=on]:bg-brand-50 data-[state=on]:text-brand-800">
+                Monthly SIP
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="act-amount">
+              {mode === 'sip' ? 'SIP amount' : 'Amount'} {action === 'suggest' && <span className="text-muted-foreground">(optional)</span>}
+            </Label>
+            <div className="relative">
+              <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">₹</span>
+              <Input
+                id="act-amount"
+                inputMode="numeric"
+                className="pl-6 tabular-nums"
+                placeholder={action === 'suggest' ? 'Let the client choose' : '0'}
+                value={amount ? formatNumber(amount) : ''}
+                onChange={(e) => setAmount(Number(e.target.value.replace(/\D/g, '')) || 0)}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">Minimum {formatCompactINR(minForMode)}</p>
+          </div>
+
+          {action === 'suggest' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="act-note">Message to the client</Label>
+              <Textarea id="act-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Smartphone className="size-3.5" />
+                Shows in their Billions app as a suggestion from you, with the product’s disclosures.
+              </p>
+            </div>
+          )}
+
+          {warnings.length > 0 && (
+            <ul className="space-y-1.5 rounded-lg border border-caution-200 bg-warning-muted p-3 text-sm text-caution-1000">
+              {warnings.map((w) => (
+                <li key={w} className="flex gap-2">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+                  {w}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onDone}>
+              Cancel
+            </Button>
+            {action === 'suggest' ? (
+              <Button type="submit" disabled={saving}>
+                {saving ? <Loader2 className="animate-spin" /> : <Smartphone />}
+                Send to app
+              </Button>
+            ) : (
+              <Button type="submit" disabled={amount < minForMode}>
+                Continue to order
+                <ArrowRight />
+              </Button>
+            )}
+          </DialogFooter>
+        </form>
+      )}
+    </DialogContent>
+  )
+}

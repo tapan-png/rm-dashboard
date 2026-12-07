@@ -360,12 +360,7 @@ export const NAV_SECTIONS: NavSection[] = [
             id: 'compare',
             title: 'Compare',
             path: '/tools/compare',
-            description: 'Compare products side by side.',
-            planned: [
-              'Compare up to 4 funds or strategies',
-              'Returns, risk, costs and holdings overlap',
-              'Share the comparison with a client',
-            ],
+            description: 'Compare up to 3 products of the same type, then invest or suggest one on the client’s app.',
           },
         ],
       },

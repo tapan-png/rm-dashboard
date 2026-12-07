@@ -13,6 +13,7 @@ import type { NavNode } from '@/types/navigation'
 
 // Calculators pull in the charting library, so load them only when one is opened
 const CalculatorPage = lazy(() => import('@/pages/CalculatorPage').then((m) => ({ default: m.CalculatorPage })))
+const ComparePage = lazy(() => import('@/pages/ComparePage').then((m) => ({ default: m.ComparePage })))
 
 function PageSkeleton() {
   return (
@@ -33,6 +34,11 @@ function PageSkeleton() {
 /** Pages that are built, by nav node id. Everything else is still a placeholder. */
 const BUILT_PAGES: Record<string, ReactNode> = {
   calculators: <CalculatorsPage />,
+  compare: (
+    <Suspense fallback={<PageSkeleton />}>
+      <ComparePage />
+    </Suspense>
+  ),
 }
 
 function routeElement(node: NavNode): ReactNode {
