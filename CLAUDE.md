@@ -594,8 +594,8 @@ npm run dev\
 \f1\b0\fs24 \cf0 Every push to 
 \f3\fs26 main
 \f1\fs24  builds the app and publishes it to 
-\f3\fs26 https://<your-username>.github.io/rm-dashboard/
-\f1\fs24  (username: TBD).\
+\f3\fs26 https://tapan-png.github.io/rm-dashboard/
+\f1\fs24  (username: tapan-png).\
 \pard\tx220\tx720\pardeftab720\li720\fi-720\partightenfactor0
 \ls8\ilvl0\cf0 \kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	1	}\expnd0\expndtw0\kerning0
 \outl0\strokewidth0 \strokec2 In 
@@ -662,7 +662,7 @@ jobs:\
 \f1\fs24 , 
 \f3\fs26 git branch -M main
 \f1\fs24 , 
-\f3\fs26 git remote add origin https://github.com/<you>/rm-dashboard.git
+\f3\fs26 git remote add origin https://github.com/tapan-png/rm-dashboard.git
 \f1\fs24 , 
 \f3\fs26 git push -u origin main
 \f1\fs24 . (If 
