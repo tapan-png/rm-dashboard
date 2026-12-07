@@ -5,6 +5,8 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // GitHub Pages serves the app from https://tapan-png.github.io/rm-dashboard/
+  base: '/rm-dashboard/',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
