@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react'
 import type { NavNode, NavSection } from '@/types/navigation'
+import { CALCULATORS } from '@/features/tools/calculators/registry'
 
 /** Investment products the RM can research and transact in. */
 const PRODUCTS = [
@@ -353,12 +354,7 @@ export const NAV_SECTIONS: NavSection[] = [
             id: 'calculators',
             title: 'Calculators',
             path: '/tools/calculators',
-            description: 'Planning calculators to use with clients.',
-            planned: [
-              'SIP, lumpsum and step-up SIP',
-              'Goal planning and retirement',
-              'SWP and FD vs debt fund comparison',
-            ],
+            description: 'The Billions app’s calculators, plus goal, delay and tax tools for RMs.',
           },
           {
             id: 'compare',
@@ -415,14 +411,34 @@ export function flattenNav(sections: NavSection[] = NAV_SECTIONS) {
   return out
 }
 
+export interface NavEntry {
+  node: NavNode
+  trail: NavNode[]
+  /** Title of a page below `node` that isn't in the sidebar, e.g. one calculator */
+  leaf?: string
+}
+
+/** Pages below a sidebar node, keyed by the node's path: path segment -> title. */
+const SUB_PAGES: Record<string, (segment: string) => string | undefined> = {
+  '/tools/calculators': (id) => CALCULATORS.find((c) => c.id === id)?.title,
+}
+
 /** Finds the node for a route path, with its ancestors (module first). */
-export function findNavEntry(pathname: string) {
+export function findNavEntry(pathname: string): NavEntry | undefined {
   if (pathname === PROFILE_NODE.path) return { node: PROFILE_NODE, trail: [] }
-  return flattenNav().find((e) => e.node.path === pathname)
+  const all = flattenNav()
+  const exact = all.find((e) => e.node.path === pathname)
+  if (exact) return exact
+  const parent = all.find((e) => pathname.startsWith(e.node.path + '/') && SUB_PAGES[e.node.path])
+  if (!parent) return undefined
+  const leaf = SUB_PAGES[parent.node.path](pathname.slice(parent.node.path.length + 1))
+  return leaf ? { ...parent, leaf } : undefined
 }
 
 /** True when `pathname` is this node or one of its descendants. */
 export function isNodeActive(node: NavNode, pathname: string): boolean {
   if (node.path === pathname) return true
+  // A page's own sub-pages (e.g. one calculator under Calculators) keep it active
+  if (!node.children && node.path !== '/' && pathname.startsWith(node.path + '/')) return true
   return node.children?.some((c) => isNodeActive(c, pathname)) ?? false
 }

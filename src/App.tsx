@@ -1,22 +1,44 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
 import { flattenNav } from '@/lib/navigation'
+import { CalculatorsPage } from '@/pages/CalculatorsPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import type { NavNode } from '@/types/navigation'
 
+// Calculators pull in the charting library, so load them only when one is opened
+const CalculatorPage = lazy(() => import('@/pages/CalculatorPage').then((m) => ({ default: m.CalculatorPage })))
+
+function PageSkeleton() {
+  return (
+    <div className="mx-auto max-w-7xl space-y-4" aria-busy="true" aria-label="Loading">
+      <Skeleton className="h-10 w-72" />
+      <div className="grid gap-6 lg:grid-cols-[5fr_7fr]">
+        <Skeleton className="h-96" />
+        <Skeleton className="h-96" />
+      </div>
+    </div>
+  )
+}
+
 /**
  * Routes come from the IA in src/lib/navigation.ts. Every page is a
  * placeholder for now; swap in the real page per route as it gets built.
  */
+/** Pages that are built, by nav node id. Everything else is still a placeholder. */
+const BUILT_PAGES: Record<string, ReactNode> = {
+  calculators: <CalculatorsPage />,
+}
+
 function routeElement(node: NavNode): ReactNode {
   // Modules and groups without their own page open their first page.
   if (node.children && !node.overview) return <Navigate to={node.children[0].path} replace />
-  const page = <PlaceholderPage node={node} />
+  const page = BUILT_PAGES[node.id] ?? <PlaceholderPage node={node} />
   return node.adminOnly ? <AdminOnly>{page}</AdminOnly> : page
 }
 
@@ -34,6 +56,14 @@ export default function App() {
           {flattenNav().map(({ node }) => (
             <Route key={node.id} path={node.path} element={routeElement(node)} />
           ))}
+          <Route
+            path="/tools/calculators/:calcId"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <CalculatorPage />
+              </Suspense>
+            }
+          />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

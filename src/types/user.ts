@@ -9,6 +9,8 @@ export interface RmProfile {
   /** 10-digit Indian mobile number without the +91 prefix */
   mobile: string
   employeeId: string
+  /** AMFI registration number, shown on anything shared with clients */
+  arn: string
   branch: string
   reportingManager: string
   joinedOn: string

@@ -126,7 +126,7 @@ function ModuleItem({ node, pathname }: { node: NavNode; pathname: string }) {
 function SubItem({ node, pathname }: { node: NavNode; pathname: string }) {
   return (
     <SidebarMenuSubItem>
-      <SidebarMenuSubButton asChild isActive={node.path === pathname}>
+      <SidebarMenuSubButton asChild isActive={node.children ? node.path === pathname : isNodeActive(node, pathname)}>
         <Link to={node.path}>
           <span>{node.title}</span>
         </Link>
@@ -135,7 +135,7 @@ function SubItem({ node, pathname }: { node: NavNode; pathname: string }) {
         <SidebarMenuSub className="mr-0">
           {node.children.map((child) => (
             <SidebarMenuSubItem key={child.id}>
-              <SidebarMenuSubButton asChild size="sm" isActive={child.path === pathname}>
+              <SidebarMenuSubButton asChild size="sm" isActive={isNodeActive(child, pathname)}>
                 <Link to={child.path}>
                   <span>{child.title}</span>
                 </Link>

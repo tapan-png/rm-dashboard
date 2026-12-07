@@ -42,9 +42,23 @@ export function TopBar() {
                 <BreadcrumbSeparator />
               </Fragment>
             ))}
-            <BreadcrumbItem>
-              <BreadcrumbPage>{entry.node.title}</BreadcrumbPage>
-            </BreadcrumbItem>
+            {entry.leaf ? (
+              <>
+                <BreadcrumbItem>
+                  <BreadcrumbLink asChild>
+                    <Link to={entry.node.path}>{entry.node.title}</Link>
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  <BreadcrumbPage>{entry.leaf}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </>
+            ) : (
+              <BreadcrumbItem>
+                <BreadcrumbPage>{entry.node.title}</BreadcrumbPage>
+              </BreadcrumbItem>
+            )}
           </BreadcrumbList>
         </Breadcrumb>
       )}

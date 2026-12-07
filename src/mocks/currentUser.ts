@@ -10,6 +10,7 @@ export const CURRENT_USER: RmProfile = {
   email: 'riya.kapoor@billions.example',
   mobile: '9820012345',
   employeeId: 'BLN-RM-0142',
+  arn: 'ARN-284519',
   branch: 'Mumbai, Lower Parel',
   reportingManager: 'Arjun Malhotra',
   joinedOn: '2023-04-12',

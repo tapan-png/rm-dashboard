@@ -2,7 +2,105 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* shadcn components carry dark: styles. Tie them to a .dark class we never add,
+   so they don't follow the OS theme (Tailwind's default dark variant would). */
 @custom-variant dark (&:is(.dark *));
+
+/*
+ * Meridian design system (Figma: Meridian Design System › Color System).
+ * Light mode only: the Billions app has no dark theme, so there is no .dark block.
+ * Components never use hex values; they use the shadcn tokens or the Meridian
+ * scales exposed below as Tailwind colours (brand-*, positive-*, negative-*, caution-*, ink-*).
+ */
+:root {
+    /* Primary (ink) */
+    --m-primary-100: #d3d3d3;
+    --m-primary-300: #a7a7a7;
+    --m-primary-500: #7a7a7a;
+    --m-primary-600: #646464;
+    --m-primary-700: #4e4e4e;
+    --m-primary-900: #222222;
+    --m-primary-1000: #171717;
+
+    /* Secondary (Billions teal) */
+    --m-secondary-100: #d8ecf6;
+    --m-secondary-200: #b0d8ec;
+    --m-secondary-300: #89c5e3;
+    --m-secondary-400: #61b2d9;
+    --m-secondary-500: #3a9ed0;
+    --m-secondary-600: #2a83af;
+    --m-secondary-700: #247095;
+    --m-secondary-800: #1e5c7c;
+    --m-secondary-900: #174962;
+    --m-secondary-1000: #113648;
+
+    /* Neutral */
+    --m-neutral-100: #ffffff;
+    --m-neutral-200: #e8e8e8;
+    --m-neutral-300: #d2d2d2;
+    --m-neutral-500: #a4a4a4;
+
+    /* Feedback: Green-good, Red-good, Yellow-good */
+    --m-green-100: #aeffe5;
+    --m-green-700: #00bc7f;
+    --m-green-800: #009364;
+    --m-green-900: #006b48;
+    --m-red-100: #ffdad1;
+    --m-red-200: #ffb5a2;
+    --m-red-500: #ff4517;
+    --m-red-700: #ce2900;
+    --m-red-800: #aa2200;
+    --m-yellow-100: #ffeed5;
+    --m-yellow-200: #ffddaa;
+    --m-yellow-600: #ff9900;
+    --m-yellow-800: #b36b00;
+    --m-yellow-1000: #663d00;
+
+    /* App surface tokens (Billions app: --m-bg, --m-card, --m-subtle, --m-line, --m-text-2) */
+    --m-bg: #fdfdfd;
+    --m-card: #f2f2f2;
+    --m-subtle: #e6e6e6;
+    --m-line: #cccccc;
+    --m-text-2: #6c6c6c;
+
+    /* shadcn variables, mapped onto Meridian */
+    --background: color-mix(in srgb, var(--m-card) 50%, var(--m-bg));
+    --foreground: var(--m-primary-900);
+    --card: var(--m-neutral-100);
+    --card-foreground: var(--m-primary-900);
+    --popover: var(--m-neutral-100);
+    --popover-foreground: var(--m-primary-900);
+    --primary: var(--m-secondary-800);
+    --primary-foreground: var(--m-neutral-100);
+    --secondary: color-mix(in srgb, var(--m-secondary-100) 45%, var(--m-neutral-100));
+    --secondary-foreground: var(--m-secondary-800);
+    --muted: var(--m-card);
+    --muted-foreground: var(--m-text-2);
+    --accent: color-mix(in srgb, var(--m-secondary-100) 45%, var(--m-neutral-100));
+    --accent-foreground: var(--m-secondary-900);
+    --destructive: var(--m-red-700);
+    --success: var(--m-green-800);
+    --success-muted: color-mix(in srgb, var(--m-green-100) 35%, var(--m-neutral-100));
+    --warning: var(--m-yellow-800);
+    --warning-muted: var(--m-yellow-100);
+    --border: var(--m-subtle);
+    --input: var(--m-line);
+    --ring: var(--m-secondary-600);
+    --chart-1: var(--m-secondary-800);
+    --chart-2: var(--m-secondary-300);
+    --chart-3: var(--m-green-700);
+    --chart-4: var(--m-yellow-600);
+    --chart-5: var(--m-red-500);
+    --radius: 0.25rem;
+    --sidebar: var(--m-bg);
+    --sidebar-foreground: var(--m-primary-900);
+    --sidebar-primary: var(--m-secondary-800);
+    --sidebar-primary-foreground: var(--m-neutral-100);
+    --sidebar-accent: color-mix(in srgb, var(--m-secondary-100) 45%, var(--m-neutral-100));
+    --sidebar-accent-foreground: var(--m-secondary-800);
+    --sidebar-border: var(--m-subtle);
+    --sidebar-ring: var(--m-secondary-600);
+}
 
 @theme inline {
     --font-heading: var(--font-sans);
@@ -11,6 +109,42 @@
     --text-xs--line-height: 1.5;
     --text-sm--line-height: 1.5;
     --text-base--line-height: 1.5;
+
+    /* Meridian scales as Tailwind colours, e.g. bg-brand-100 text-positive-800 */
+    --color-brand-50: var(--secondary);
+    --color-brand-100: var(--m-secondary-100);
+    --color-brand-200: var(--m-secondary-200);
+    --color-brand-300: var(--m-secondary-300);
+    --color-brand-400: var(--m-secondary-400);
+    --color-brand-500: var(--m-secondary-500);
+    --color-brand-600: var(--m-secondary-600);
+    --color-brand-700: var(--m-secondary-700);
+    --color-brand-800: var(--m-secondary-800);
+    --color-brand-900: var(--m-secondary-900);
+    --color-brand-1000: var(--m-secondary-1000);
+    --color-positive-100: var(--m-green-100);
+    --color-positive-700: var(--m-green-700);
+    --color-positive-800: var(--m-green-800);
+    --color-positive-900: var(--m-green-900);
+    --color-negative-100: var(--m-red-100);
+    --color-negative-700: var(--m-red-700);
+    --color-negative-800: var(--m-red-800);
+    --color-caution-100: var(--m-yellow-100);
+    --color-caution-200: var(--m-yellow-200);
+    --color-caution-600: var(--m-yellow-600);
+    --color-caution-800: var(--m-yellow-800);
+    --color-caution-1000: var(--m-yellow-1000);
+    --color-ink-100: var(--m-primary-100);
+    --color-ink-300: var(--m-primary-300);
+    --color-ink-500: var(--m-primary-500);
+    --color-ink-700: var(--m-primary-700);
+    --color-ink-900: var(--m-primary-900);
+    --color-ink-1000: var(--m-primary-1000);
+    --color-success: var(--success);
+    --color-success-muted: var(--success-muted);
+    --color-warning: var(--warning);
+    --color-warning-muted: var(--warning-muted);
+
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -51,75 +185,6 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -130,4 +195,22 @@
   html {
     @apply font-sans;
     }
+}
+
+/* Printing a calculator (Share › Print or save as PDF) shows only the result sheet. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  [data-print-area],
+  [data-print-area] * {
+    visibility: visible;
+  }
+  [data-print-area] {
+    position: absolute;
+    inset: 0;
+  }
+  [data-print-hide] {
+    display: none !important;
+  }
 }

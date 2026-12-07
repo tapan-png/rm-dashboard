@@ -1,5 +1,7 @@
 import { format, parseISO } from 'date-fns'
 
+const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
+
 /** "Riya Kapoor" -> "RK" */
 export function initials(name: string) {
   return name
@@ -18,4 +20,49 @@ export function formatMobile(mobile: string) {
 /** "2023-04-12" -> "12 Apr 2023" */
 export function formatDate(iso: string) {
   return format(parseISO(iso), 'd MMM yyyy')
+}
+
+/** 1234567 -> "12,34,567" (Indian grouping, no symbol) */
+export function formatNumber(n: number) {
+  return inr.format(Math.round(n))
+}
+
+/** 1234567 -> "₹12,34,567"; negatives use a real minus sign */
+export function formatINR(n: number) {
+  const s = '₹' + inr.format(Math.round(Math.abs(n)))
+  return n < 0 && Math.round(n) !== 0 ? '−' + s : s
+}
+
+/**
+ * Compact rupees, matching the Billions app: ₹12.5 L, ₹1.25 Cr, ₹85,000.
+ * Lakhs keep 2 decimals under ₹10 L and 1 above; crores keep 2.
+ */
+export function formatCompactINR(n: number) {
+  const neg = n < 0
+  const v = Math.round(Math.abs(n))
+  let s: string
+  if (v >= 1e7) s = '₹' + +(v / 1e7).toFixed(2) + ' Cr'
+  else if (v >= 1e5) s = '₹' + +(v / 1e5).toFixed(v >= 1e6 ? 1 : 2) + ' L'
+  else s = '₹' + inr.format(v)
+  return (neg && v !== 0 ? '−' : '') + s
+}
+
+/** 12.5 -> "12.5%"; trims trailing zeros */
+export function formatPct(n: number, digits = 1) {
+  return `${+n.toFixed(digits)}%`
+}
+
+/** Signed change for gains and losses: "+₹1.2 L" / "−₹40,000" */
+export function formatSignedCompactINR(n: number) {
+  if (Math.round(n) === 0) return formatCompactINR(0)
+  return (n > 0 ? '+' : '') + formatCompactINR(n)
+}
+
+/** 30 months -> "2 years 6 months" */
+export function formatYearsMonths(months: number) {
+  const y = Math.floor(months / 12)
+  const m = months % 12
+  return [y ? `${y} ${y === 1 ? 'year' : 'years'}` : '', m ? `${m} ${m === 1 ? 'month' : 'months'}` : '']
+    .filter(Boolean)
+    .join(' ') || '0 months'
 }

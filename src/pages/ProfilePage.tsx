@@ -40,6 +40,7 @@ export function ProfilePage() {
     { label: 'Email', value: profile.email },
     { label: 'Mobile', value: formatMobile(profile.mobile) },
     { label: 'Employee ID', value: profile.employeeId },
+    { label: 'AMFI ARN', value: profile.arn },
     { label: 'Branch', value: profile.branch },
     { label: 'Reporting manager', value: profile.reportingManager },
     { label: 'Joined', value: formatDate(profile.joinedOn) },
