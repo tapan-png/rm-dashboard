@@ -22,11 +22,10 @@ import { cn } from '@/lib/utils'
 import type { Client } from '@/types/client'
 import { LAYER_LABEL, type CalendarEvent, type CalendarLayer, type CalendarReminder } from '@/types/calendar'
 
-const LAYERS: CalendarLayer[] = ['client', 'office', 'personal', 'client-dates', 'market']
+const LAYERS: CalendarLayer[] = ['client', 'office', 'client-dates', 'market']
 const LAYER_DOT: Record<CalendarLayer, string> = {
   client: KIND_STYLE.client.dot,
   office: KIND_STYLE.office.dot,
-  personal: KIND_STYLE.personal.dot,
   ...REMINDER_DOT,
 }
 
@@ -49,7 +48,7 @@ export function CalendarPage() {
   const [openReminder, setOpenReminder] = useState<CalendarReminder | null>(null)
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
-  const [shown, setShown] = useState<Record<CalendarLayer, boolean>>({ client: true, office: true, personal: true, 'client-dates': true, market: true })
+  const [shown, setShown] = useState<Record<CalendarLayer, boolean>>({ client: true, office: true, 'client-dates': true, market: true })
   const [draft, setDraft] = useState<EventDraft | null>(null)
   const [opened, setOpened] = useState<CalendarEvent | null>(null)
 
@@ -135,7 +134,7 @@ export function CalendarPage() {
     [events],
   )
   const counts = useMemo(() => {
-    const c: Record<CalendarLayer, number> = { client: 0, office: 0, personal: 0, 'client-dates': 0, market: 0 }
+    const c: Record<CalendarLayer, number> = { client: 0, office: 0, 'client-dates': 0, market: 0 }
     ;(events ?? []).forEach((e) => c[e.kind]++)
     reminders.forEach((r) => c[r.group]++)
     return c

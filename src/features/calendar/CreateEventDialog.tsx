@@ -91,7 +91,7 @@ function Form({ draft, onClose, onCreated }: { draft: EventDraft; onClose: () =>
         </DialogHeader>
 
         <ToggleGroup type="single" variant="outline" spacing={0} value={kind} onValueChange={(v) => v && setKind(v as CalendarKind)} className="w-full">
-          {(['client', 'office', 'personal'] as CalendarKind[]).map((k) => (
+          {(['client', 'office'] as CalendarKind[]).map((k) => (
             <ToggleGroupItem key={k} value={k} className={TOGGLE_ON}>
               {CALENDAR_LABEL[k]}
             </ToggleGroupItem>

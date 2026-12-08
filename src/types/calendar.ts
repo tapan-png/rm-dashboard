@@ -1,5 +1,5 @@
 /** Which calendar an event belongs to (shown as toggles, like Google Calendar's "My calendars"). */
-export type CalendarKind = 'client' | 'office' | 'personal'
+export type CalendarKind = 'client' | 'office'
 
 export type MeetingMode = 'call' | 'video' | 'in-person'
 
@@ -24,7 +24,6 @@ export interface CalendarEvent {
 export const CALENDAR_LABEL: Record<CalendarKind, string> = {
   client: 'Client meetings',
   office: 'Office meetings',
-  personal: 'Personal',
 }
 
 export const MODE_LABEL: Record<MeetingMode, string> = {
@@ -74,7 +73,6 @@ export type CalendarLayer = CalendarKind | ReminderGroup
 export const LAYER_LABEL: Record<CalendarLayer, string> = {
   client: 'Client meetings',
   office: 'Office meetings',
-  personal: 'Personal',
   'client-dates': 'Client dates',
   market: 'Market and product events',
 }

@@ -14,7 +14,8 @@ const delay = () => new Promise((r) => setTimeout(r, 150 + Math.random() * 150))
 function readCustom(): CalendarEvent[] {
   try {
     const raw = localStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as CalendarEvent[]) : []
+    // Older saves may hold "personal" events, which the calendar no longer has
+    return raw ? (JSON.parse(raw) as CalendarEvent[]).filter((e) => e.kind === 'client' || e.kind === 'office') : []
   } catch {
     return []
   }

@@ -86,7 +86,7 @@ export function titleFor(view: CalendarView, cursor: Date): string {
 
 /* ---------- Event colours (Meridian tokens) ---------- */
 
-/** Client meetings are solid teal so they stand out; office and personal ones are quiet. */
+/** Client meetings are solid teal so they stand out; office ones are quiet. */
 export const KIND_STYLE: Record<CalendarKind, { block: string; dot: string; chip: string }> = {
   client: {
     block: 'bg-brand-700 text-primary-foreground border-l-4 border-brand-1000',
@@ -97,11 +97,6 @@ export const KIND_STYLE: Record<CalendarKind, { block: string; dot: string; chip
     block: 'bg-muted text-foreground border-l-4 border-ink-300',
     dot: 'bg-ink-500',
     chip: 'text-foreground',
-  },
-  personal: {
-    block: 'bg-caution-100 text-caution-1000 border-l-4 border-caution-600',
-    dot: 'bg-caution-600',
-    chip: 'text-caution-1000',
   },
 }
 
