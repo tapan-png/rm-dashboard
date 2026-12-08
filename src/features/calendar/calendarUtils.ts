@@ -11,7 +11,23 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns'
-import type { CalendarEvent, CalendarKind } from '@/types/calendar'
+import {
+  Building2,
+  Cake,
+  Compass,
+  Globe,
+  Heart,
+  IdCard,
+  Landmark,
+  Lock,
+  Receipt,
+  Repeat,
+  ScrollText,
+  ShieldCheck,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react'
+import type { CalendarEvent, CalendarKind, ReminderGroup, ReminderKind } from '@/types/calendar'
 
 export type CalendarView = 'day' | 'week' | 'month' | 'schedule'
 
@@ -87,6 +103,33 @@ export const KIND_STYLE: Record<CalendarKind, { block: string; dot: string; chip
     dot: 'bg-caution-600',
     chip: 'text-caution-1000',
   },
+}
+
+/** All-day reminders: client dates in green, market and product events in a teal outline. */
+export const REMINDER_STYLE: Record<ReminderGroup, string> = {
+  'client-dates': 'bg-positive-100 text-positive-900',
+  market: 'bg-background text-brand-900 ring-1 ring-inset ring-brand-300',
+}
+
+export const REMINDER_DOT: Record<ReminderGroup, string> = {
+  'client-dates': 'bg-positive-700',
+  market: 'bg-brand-400',
+}
+
+export const REMINDER_ICON: Record<ReminderKind, LucideIcon> = {
+  birthday: Cake,
+  anniversary: Heart,
+  'sip-end': Repeat,
+  maturity: Landmark,
+  kyc: IdCard,
+  insurance: ShieldCheck,
+  rbi: Building2,
+  fed: Globe,
+  tax: Receipt,
+  budget: ScrollText,
+  nfo: Sparkles,
+  'fund-close': Lock,
+  'house-view': Compass,
 }
 
 /* ---------- Overlap layout for the time grid ---------- */

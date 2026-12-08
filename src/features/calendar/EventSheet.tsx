@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { format, formatDistanceToNowStrict, parseISO } from 'date-fns'
-import { ArrowUpRight, CalendarClock, CircleCheck, Info, MapPin, PhoneCall, Trash2, TriangleAlert, Users, Video } from 'lucide-react'
+import { ArrowUpRight, CalendarClock, Car, CircleCheck, Info, MapPin, PhoneCall, Trash2, TriangleAlert, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { clientFor, deleteEvent, statusOf } from '@/api/calendar'
+import { useMeetingLogs } from '@/api/meetingLogs'
 import { getSuggestions, type Suggestion } from '@/api/suggestions'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -15,9 +16,11 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatCompactINR, formatMobile, initials } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { CALENDAR_LABEL, MODE_LABEL, type CalendarEvent } from '@/types/calendar'
-import { RISK_PROFILE_LABEL } from '@/types/client'
+import { RISK_PROFILE_LABEL, type Client } from '@/types/client'
 import { KIND_STYLE } from './calendarUtils'
+import { MeetingLogSection } from './MeetingLog'
 import { prepLinks, prepPoints, readPrepNote, savePrepNote } from './prep'
+import { travelClashes, travelFor } from './travel'
 
 const MODE_ICON = { call: PhoneCall, video: Video, 'in-person': Users }
 const POINT_ICON = { info: Info, warning: TriangleAlert, positive: CircleCheck }
@@ -27,26 +30,49 @@ const POINT_TONE = { info: 'text-brand-700', warning: 'text-warning', positive: 
 export function EventSheet({
   event,
   now,
+  dayEvents,
   onClose,
   onDeleted,
+  onBookFollowUp,
 }: {
   event: CalendarEvent | null
   now: Date
+  /** The rest of the calendar, to spot meetings that clash with travel */
+  dayEvents: CalendarEvent[]
   onClose: () => void
   onDeleted: () => void
+  onBookFollowUp: (client: Client, title: string, start: Date) => void
 }) {
   return (
     <Sheet open={!!event} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-        {event && <EventBody key={event.id} event={event} now={now} onDeleted={onDeleted} />}
+      <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-md">
+        {event && (
+          <EventBody key={event.id} event={event} now={now} dayEvents={dayEvents} onDeleted={onDeleted} onBookFollowUp={onBookFollowUp} />
+        )}
       </SheetContent>
     </Sheet>
   )
 }
 
-function EventBody({ event, now, onDeleted }: { event: CalendarEvent; now: Date; onDeleted: () => void }) {
+function EventBody({
+  event,
+  now,
+  dayEvents,
+  onDeleted,
+  onBookFollowUp,
+}: {
+  event: CalendarEvent
+  now: Date
+  dayEvents: CalendarEvent[]
+  onDeleted: () => void
+  onBookFollowUp: (client: Client, title: string, start: Date) => void
+}) {
   const client = clientFor(event)
   const status = statusOf(event, now)
+  // Re-render when a log is saved, so "last spoke" in the brief updates
+  useMeetingLogs()
+  const travel = travelFor(event)
+  const clashes = travel ? travelClashes(event, travel, dayEvents) : []
   const Icon = MODE_ICON[event.mode]
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null)
   const [note, setNote] = useState(() => readPrepNote(event.id))
@@ -100,6 +126,27 @@ function EventBody({ event, now, onDeleted }: { event: CalendarEvent; now: Date;
         </SheetDescription>
       </SheetHeader>
 
+      {travel && status === 'upcoming' && (
+        <div className={cn('flex gap-2 rounded-lg border p-3 text-sm', clashes.length ? 'border-caution-600/40 bg-caution-100' : 'bg-brand-50')}>
+          <Car className="mt-0.5 size-4 shrink-0 text-brand-700" />
+          <div className="space-y-1">
+            <p>
+              <b className="font-medium">Leave by {format(travel.leaveBy, 'h:mm a')}.</b> About {travel.minutes} min from the Lower Parel office to{' '}
+              {travel.area}
+              {travel.estimated ? ' (a rough guess; the area isn’t one we know)' : ''}.
+            </p>
+            {clashes.map((c) => (
+              <p key={c.id} className="flex items-center gap-1.5 text-caution-1000">
+                <TriangleAlert className="size-3.5 shrink-0" />
+                Clashes with {clientFor(c)?.name ?? c.title} at {format(parseISO(c.start), 'h:mm a')}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {client && status !== 'upcoming' && <MeetingLogSection event={event} client={client} onBookFollowUp={onBookFollowUp} />}
+
       {client && (
         <>
           <div className="flex items-center gap-3 rounded-lg border bg-brand-50 p-3">
@@ -149,7 +196,7 @@ function EventBody({ event, now, onDeleted }: { event: CalendarEvent; now: Date;
           </div>
 
           <section className="space-y-2">
-            <h3 className="text-sm font-medium">Prepare for this meeting</h3>
+            <h3 className="text-sm font-medium">{status === 'done' ? 'Your brief for this meeting' : 'Prepare for this meeting'}</h3>
             {suggestions === null ? (
               <Skeleton className="h-24" />
             ) : (

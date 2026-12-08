@@ -2,6 +2,7 @@ import { differenceInCalendarDays, parseISO } from 'date-fns'
 import { PRODUCTS } from '@/mocks/products'
 import { formatCompactINR } from '@/lib/format'
 import type { Suggestion } from '@/api/suggestions'
+import { lastContactOf } from '@/api/meetingLogs'
 import type { Client } from '@/types/client'
 import type { CalendarEvent } from '@/types/calendar'
 
@@ -23,7 +24,7 @@ export function prepPoints(client: Client, event: CalendarEvent, suggestions: Su
   }
   if (client.kyc === 'expiring') pts.push({ tone: 'warning', text: 'KYC expires soon. Ask for updated documents on this call.' })
   if (client.kyc === 'pending') pts.push({ tone: 'warning', text: 'KYC isn’t complete. Nothing can be invested until it is.' })
-  const since = differenceInCalendarDays(now, parseISO(client.lastContact))
+  const since = differenceInCalendarDays(now, lastContactOf(client))
   if (since > 21) pts.push({ tone: 'warning', text: `Last spoke ${since} days ago. Start by catching up.` })
   else pts.push({ tone: 'info', text: `Last spoke ${since === 0 ? 'today' : since === 1 ? 'yesterday' : `${since} days ago`}.` })
   for (const s of suggestions.slice(0, 2)) {

@@ -18,28 +18,36 @@ import { CALENDAR_LABEL, MODE_LABEL, type CalendarEvent, type CalendarKind, type
 const DURATIONS = [15, 30, 45, 60, 90]
 const TOGGLE_ON = 'flex-1 text-xs data-[state=on]:border-primary data-[state=on]:bg-brand-50 data-[state=on]:text-brand-800'
 
-/** New meeting. Opened from Create, or by clicking an empty slot in Day / Week view. */
+export interface EventDraft {
+  start: Date
+  /** Filled in when scheduling from a reminder, an alert or a meeting log */
+  client?: Client
+  title?: string
+}
+
+/** New meeting. Opened from Create, an empty slot in Day / Week view, or a "Schedule" button. */
 export function CreateEventDialog({
-  start,
+  draft,
   onClose,
   onCreated,
 }: {
   /** null = closed */
-  start: Date | null
+  draft: EventDraft | null
   onClose: () => void
   onCreated: (e: CalendarEvent) => void
 }) {
   return (
-    <Dialog open={!!start} onOpenChange={(o) => !o && onClose()}>
-      {start && <Form key={start.toISOString()} start={start} onClose={onClose} onCreated={onCreated} />}
+    <Dialog open={!!draft} onOpenChange={(o) => !o && onClose()}>
+      {draft && <Form key={draft.start.toISOString() + (draft.client?.id ?? '')} draft={draft} onClose={onClose} onCreated={onCreated} />}
     </Dialog>
   )
 }
 
-function Form({ start, onClose, onCreated }: { start: Date; onClose: () => void; onCreated: (e: CalendarEvent) => void }) {
+function Form({ draft, onClose, onCreated }: { draft: EventDraft; onClose: () => void; onCreated: (e: CalendarEvent) => void }) {
+  const { start } = draft
   const [kind, setKind] = useState<CalendarKind>('client')
-  const [client, setClient] = useState<Client | null>(null)
-  const [title, setTitle] = useState('')
+  const [client, setClient] = useState<Client | null>(draft.client ?? null)
+  const [title, setTitle] = useState(draft.title ?? '')
   const [date, setDate] = useState(format(start, 'yyyy-MM-dd'))
   const [time, setTime] = useState(format(start, 'HH:mm'))
   const [minutes, setMinutes] = useState(30)
@@ -152,7 +160,8 @@ function Form({ start, onClose, onCreated }: { start: Date; onClose: () => void;
         {mode === 'in-person' && (
           <div className="space-y-1.5">
             <Label htmlFor="ev-loc">Where</Label>
-            <Input id="ev-loc" value={location} onChange={(e) => setLocation(e.target.value)} />
+            <Input id="ev-loc" placeholder="Area and address, e.g. Bandra West, Pali Hill" value={location} onChange={(e) => setLocation(e.target.value)} />
+            <p className="text-xs text-muted-foreground">The area sets the travel time blocked before the meeting.</p>
           </div>
         )}
 

@@ -75,3 +75,14 @@ export function upcomingClientMeetings(now = new Date(), withinMinutes = 120) {
     .map((e) => ({ event: e, client: clientFor(e), minutes: differenceInMinutes(parseISO(e.start), now) }))
     .filter((x): x is { event: CalendarEvent; client: Client; minutes: number } => !!x.client)
 }
+
+/** Today's client meetings that have ended, latest first (for the "log your meeting" nudge). */
+export function endedClientMeetingsToday(now = new Date()) {
+  const from = new Date(now)
+  from.setHours(0, 0, 0, 0)
+  return eventsBetween(from, now)
+    .filter((e) => e.kind === 'client' && statusOf(e, now) === 'done')
+    .map((e) => ({ event: e, client: clientFor(e) }))
+    .filter((x): x is { event: CalendarEvent; client: Client } => !!x.client)
+    .reverse()
+}
