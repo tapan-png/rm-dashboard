@@ -42,7 +42,7 @@ export function AppShell() {
       }}
     >
       <AppSidebar />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <TopBar />
         <div className="flex-1 p-6 lg:p-8">
           <Outlet />

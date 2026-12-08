@@ -190,7 +190,7 @@ export function CalendarPage() {
 
       <div className="flex min-h-0 flex-1 gap-4">
         {/* Left panel */}
-        <aside className="hidden w-60 shrink-0 flex-col gap-7 overflow-y-auto pr-1 pb-4 lg:flex">
+        <aside className="hidden w-60 shrink-0 flex-col gap-7 overflow-y-auto pr-1 pb-4 xl:flex">
           <Button className="h-11 w-fit rounded-2xl px-5 shadow-sm" onClick={() => createAt(setMinutes(setHours(startOfDay(cursor), 10), 0))}>
             <Plus />
             Create
