@@ -122,13 +122,7 @@ export const NAV_SECTIONS: NavSection[] = [
         title: 'Calendar',
         path: '/calendar',
         icon: CalendarDays,
-        description: 'Your Google Calendar, with client meetings linked to customers.',
-        planned: [
-          'Google Calendar sync',
-          'Day, week and month views',
-          'Meetings linked to the customer’s profile',
-          'Schedule a meeting with a customer',
-        ],
+        description: 'Office and client meetings, with a prep brief before each client meeting.',
       },
       {
         id: 'inbox',

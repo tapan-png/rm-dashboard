@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
 import { flattenNav } from '@/lib/navigation'
 import { CalculatorsPage } from '@/pages/CalculatorsPage'
+import { CalendarPage } from '@/pages/CalendarPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
@@ -33,6 +34,7 @@ function PageSkeleton() {
  */
 /** Pages that are built, by nav node id. Everything else is still a placeholder. */
 const BUILT_PAGES: Record<string, ReactNode> = {
+  calendar: <CalendarPage />,
   calculators: <CalculatorsPage />,
   compare: (
     <Suspense fallback={<PageSkeleton />}>

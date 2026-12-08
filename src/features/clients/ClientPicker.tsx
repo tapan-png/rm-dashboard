@@ -82,7 +82,7 @@ export function ClientPicker({ onPick }: { onPick: (c: Client) => void }) {
 
 function ClientRow({ client, meeting, onPick }: { client: Client; meeting?: MeetingWithClient; onPick: (c: Client) => void }) {
   const live = meeting?.status === 'now'
-  const Icon = meeting?.kind === 'video' ? Video : meeting?.kind === 'in-person' ? Users : PhoneCall
+  const Icon = meeting?.mode === 'video' ? Video : meeting?.mode === 'in-person' ? Users : PhoneCall
   return (
     <CommandItem value={client.id} onSelect={() => onPick(client)} className="gap-3 py-2">
       <Avatar className="size-8">

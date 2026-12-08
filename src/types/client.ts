@@ -22,16 +22,6 @@ export interface Client {
   stage: 'client' | 'lead'
 }
 
-export interface Meeting {
-  id: string
-  clientId: string
-  title: string
-  /** ISO date-times */
-  start: string
-  end: string
-  kind: 'call' | 'video' | 'in-person'
-}
-
 export const RISK_PROFILE_LABEL: Record<RiskProfile, string> = {
   conservative: 'Conservative',
   moderate: 'Moderate',
