@@ -30,7 +30,7 @@ export function ReminderSheet({
 }) {
   return (
     <Sheet open={!!reminder} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-md">
+      <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-md" onFocusOutside={(e) => e.preventDefault()}>
         {reminder && <Body key={reminder.id} reminder={reminder} onSchedule={onSchedule} />}
       </SheetContent>
     </Sheet>

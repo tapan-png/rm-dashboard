@@ -7,6 +7,7 @@
 import { addDays, eachMonthOfInterval, endOfMonth, format, getDay, parseISO, setDate, startOfMonth } from 'date-fns'
 import { CLIENTS } from '@/mocks/clients'
 import { PRODUCTS, seeded } from '@/mocks/products'
+import { SIPS } from '@/mocks/sips'
 import type { CalendarReminder } from '@/types/calendar'
 
 const ymd = (d: Date) => format(d, 'yyyy-MM-dd')
@@ -22,7 +23,6 @@ const MATURITY_OVERRIDE: Record<string, { date: string; amount: number; what: 'F
   'c-004': { date: '2026-12-10', amount: 4000000, what: 'FD' },
 }
 
-const MF = PRODUCTS.filter((p) => p.type === 'mf')
 
 function clientReminders(years: number[]): CalendarReminder[] {
   const out: CalendarReminder[] = []
@@ -99,20 +99,6 @@ function clientReminders(years: number[]): CalendarReminder[] {
         link: { label: 'Compare debt funds', to: '/tools/compare?ids=mf-sahyadri-corpbond,mf-tejas-short' },
       })
     }
-    if (rnd() < 0.3) {
-      const fund = MF[Math.floor(rnd() * MF.length)]
-      out.push({
-        id: `sip-${c.id}`,
-        date: ymd(addDays(WINDOW_START, Math.floor(rnd() * 200))),
-        kind: 'sip-end',
-        group: 'client-dates',
-        clientId: c.id,
-        amount: roundTo(c.aum * 0.0015, 5000),
-        title: `${first}’s SIP ends`,
-        detail: `The SIP in ${fund.name} reaches its last instalment. Ask whether to renew it or step it up.`,
-        link: { label: 'SIP calculator', to: '/tools/calculators/sip' },
-      })
-    }
     if (c.kyc === 'expiring') {
       out.push({
         id: `kyc-${c.id}`,
@@ -126,6 +112,26 @@ function clientReminders(years: number[]): CalendarReminder[] {
     }
   }
   return out
+}
+
+/** The last instalment of each running SIP, from the same SIPs the Orders › SIPs page shows. */
+function sipEndReminders(): CalendarReminder[] {
+  return SIPS.map((sip) => {
+    const c = CLIENTS.find((x) => x.id === sip.clientId)!
+    const fund = PRODUCTS.find((p) => p.id === sip.productId)!
+    const first = firstName(c.name)
+    return {
+      id: `sip-end-${sip.id}`,
+      date: sip.endDate,
+      kind: 'sip-end' as const,
+      group: 'client-dates' as const,
+      clientId: c.id,
+      amount: sip.amount,
+      title: `${first}’s SIP ends`,
+      detail: `The SIP in ${fund.name} reaches its last instalment. Ask whether to renew it or step it up.`,
+      link: { label: 'Client SIPs', to: '/orders/sips' },
+    }
+  })
 }
 
 /** First `weekday` (0 Sun … 6 Sat) on or after `day` of the month. */
@@ -228,7 +234,7 @@ export function generateReminders(from: Date, to: Date): CalendarReminder[] {
   const years = Array.from({ length: to.getFullYear() - from.getFullYear() + 1 }, (_, i) => from.getFullYear() + i)
   const lo = ymd(from)
   const hi = ymd(to)
-  return [...clientReminders(years), ...marketReminders(from, to)]
+  return [...clientReminders(years), ...sipEndReminders(), ...marketReminders(from, to)]
     .filter((r) => r.date >= lo && r.date < hi)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.group === b.group ? 0 : a.group === 'client-dates' ? -1 : 1))
 }

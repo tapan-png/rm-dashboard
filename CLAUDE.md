@@ -595,12 +595,38 @@
 \clvertalc \clshdrawnil \clwWidth9400\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx8640
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 
-\f3\fs26 \cf0 /transactions/:product
+\f3\fs26 \cf0 /orders/bulk
 \f1\fs24 \cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Transactions \uc0\u8250  MF, SIF, PMS, Private Funds, Cat III Funds\cell 
+\cf0 Orders \uc0\u8250  Bulk orders\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Mock transaction flows per product, same slugs as Research products. No real orders.\cell \row
+\cf0 One product to many clients: lump sum, new SIP, switch (MF) or an interest check (PMS, AIF). Per-client suitability checks; each client approves in their app\cell \row
+
+\itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
+\clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
+\clvertalc \clshdrawnil \clwWidth2600\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx5760
+\clvertalc \clshdrawnil \clwWidth9400\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx8640
+\pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
+
+\f3\fs26 \cf0 /orders/book
+\f1\fs24 \cell 
+\pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
+\cf0 Orders \uc0\u8250  Order book\cell 
+\pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
+\cf0 Every order (single and bulk) with date, client, product, type, amount and status; filters, a detail panel with progress, remind and cancel\cell \row
+
+\itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
+\clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
+\clvertalc \clshdrawnil \clwWidth2600\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx5760
+\clvertalc \clshdrawnil \clwWidth9400\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx8640
+\pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
+
+\f3\fs26 \cf0 /orders/sips
+\f1\fs24 \cell 
+\pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
+\cf0 Orders \uc0\u8250  SIPs\cell 
+\pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
+\cf0 Clients' running SIPs with a debit calendar, failed debits, mandates expiring and SIPs ending; remind to keep balance or renew a mandate\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -678,6 +704,10 @@
 \outl0\strokewidth0 \strokec2 Update the mobile number on User Profile and still see it after a refresh.\
 \ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	3	}\expnd0\expndtw0\kerning0
 \outl0\strokewidth0 \strokec2 Log out from the RM menu or User Profile; every route then sends you to Login.\
+\ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	4	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Create a bulk order (product, clients, amounts, review), send it, and see every client's order waiting for approval in the order book, filtered to that bulk order, after a refresh.\
+\ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	5	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Invest for one client from Compare and find the order in the order book; remind or cancel it there.\
 \pard\pardeftab720\sa240\partightenfactor0
 \cf0 Add each module's flows here as it is designed.\
 \pard\pardeftab720\sa298\partightenfactor0

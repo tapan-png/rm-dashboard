@@ -1,17 +1,8 @@
 import { formatCompactINR } from '@/lib/format'
 import { RISK_PROFILE_LABEL, type Client, type RiskProfile } from '@/types/client'
-import { RISK_LABEL, type Product, type ProductType, type RiskLevel } from '@/types/product'
+import { RISK_LABEL, type Product, type RiskLevel } from '@/types/product'
 
 export type ProductAction = 'suggest' | 'invest'
-
-/** Transactions route for each product type */
-export const TRANSACTION_SLUG: Record<ProductType, string> = {
-  mf: 'mf',
-  sif: 'sif',
-  pms: 'pms',
-  private: 'private-funds',
-  cat3: 'cat-iii',
-}
 
 const RISK_ORDER: RiskLevel[] = ['low', 'moderate', 'moderately-high', 'high', 'very-high']
 /** Highest product risk that fits each client risk profile */
@@ -44,3 +35,54 @@ export function suitabilityWarnings(client: Client, product: Product, amount: nu
   return w
 }
 
+
+export interface ClientCheck {
+  /** Reasons the order can't go to this client at all */
+  block: string[]
+  /** Things to look at; the RM decides */
+  warn: string[]
+  /** The product's risk is above the client's profile; needs recorded consent */
+  riskMismatch: boolean
+}
+
+/** Checks for one client in a bulk order. */
+export function checkClient(
+  client: Client,
+  product: Product,
+  amount: number,
+  type: 'lumpsum' | 'sip' | 'switch' | 'interest',
+  holding: number,
+  /** Switches: the fund the money moves into */
+  switchTo?: Product,
+): ClientCheck {
+  const block: string[] = []
+  const warn: string[] = []
+  // For a switch the risk that matters is the target's, and only if it's higher than what they hold now
+  const target = switchTo ?? product
+  const above = RISK_ORDER.indexOf(target.risk) > RISK_ORDER.indexOf(MAX_RISK[client.riskProfile])
+  const riskMismatch = above && (!switchTo || RISK_ORDER.indexOf(switchTo.risk) > RISK_ORDER.indexOf(product.risk))
+
+  if (type !== 'interest') {
+    if (client.stage === 'lead') block.push('Not onboarded yet')
+    else if (client.kyc === 'pending') block.push('KYC isn’t complete')
+  }
+  if (type === 'lumpsum' && amount < product.minInvestment) block.push(`Below the ${formatCompactINR(product.minInvestment)} minimum`)
+  if (type === 'sip' && amount < (product.minSip ?? 500)) block.push(`Below the ${formatCompactINR(product.minSip ?? 500)} minimum SIP`)
+  if (type === 'switch') {
+    if (holding <= 0) block.push('Doesn’t hold this fund')
+    else if (amount > holding) block.push(`More than they hold (${formatCompactINR(holding)})`)
+  }
+  if (type === 'interest') {
+    const aif = product.type === 'private' || product.type === 'cat3'
+    if (aif && amount < 10000000 && !client.accredited) block.push('Not accredited, so needs a ₹1 Cr ticket')
+    if (amount < product.minInvestment) block.push(`Below the ${formatCompactINR(product.minInvestment)} minimum`)
+  }
+  if (amount <= 0) block.push('No amount')
+
+  if (riskMismatch) warn.push(`${RISK_LABEL[target.risk]} risk; their profile is ${RISK_PROFILE_LABEL[client.riskProfile].toLowerCase()}`)
+  if (type !== 'interest' && client.kyc === 'expiring') warn.push('KYC expires soon')
+  if (type !== 'switch' && type !== 'interest' && holding > 0) warn.push(`Already holds ${formatCompactINR(holding)}`)
+  if (client.aum > 0 && type !== 'switch' && amount * (type === 'sip' ? 12 : 1) > client.aum * 0.2)
+    warn.push(`Large: ${Math.round(((amount * (type === 'sip' ? 12 : 1)) / client.aum) * 100)}% of their assets with Billions`)
+  return { block, warn, riskMismatch }
+}

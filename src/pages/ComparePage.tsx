@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Check, Copy, ShoppingCart, Smartphone, Sparkles, X } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Check, Copy, ShoppingCart, Smartphone, Sparkles, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { getProducts } from '@/api/products'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -212,6 +212,12 @@ export function ComparePage() {
                           </Button>
                         }
                       />
+                      <Button asChild size="sm" variant="ghost">
+                        <Link to={`/orders/bulk?product=${p.id}`}>
+                          <Users />
+                          Send to many
+                        </Link>
+                      </Button>
                     </div>
                   </div>
                 )

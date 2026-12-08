@@ -45,7 +45,7 @@ export function EventSheet({
 }) {
   return (
     <Sheet open={!!event} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-md">
+      <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-md" onFocusOutside={(e) => e.preventDefault()}>
         {event && (
           <EventBody key={event.id} event={event} now={now} dayEvents={dayEvents} onDeleted={onDeleted} onBookFollowUp={onBookFollowUp} />
         )}

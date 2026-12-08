@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Loader2, Smartphone, TriangleAlert } from 'lucide-react'
+import { Loader2, Send, Smartphone, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
+import { createOrder } from '@/api/orders'
 import { createSuggestion } from '@/api/suggestions'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -16,7 +17,7 @@ import { formatCompactINR, formatMobile, formatNumber, initials } from '@/lib/fo
 import { RISK_PROFILE_LABEL, type Client } from '@/types/client'
 import { PRODUCT_TYPE_LABEL, type Product } from '@/types/product'
 
-import { suitabilityWarnings, TRANSACTION_SLUG, type ProductAction } from './suitability'
+import { suitabilityWarnings, type ProductAction } from './suitability'
 
 export function ProductActionDialog({
   product,
@@ -41,6 +42,7 @@ function ActionBody({ product, action, onDone }: { product: Product; action: Pro
   const navigate = useNavigate()
   const [client, setClient] = useState<Client | null>(null)
   const sipAllowed = product.type === 'mf'
+  const alt = product.type === 'pms' || product.type === 'private' || product.type === 'cat3'
   const [mode, setMode] = useState<'lumpsum' | 'sip'>('lumpsum')
   const [amount, setAmount] = useState(0)
   const [note, setNote] = useState('')
@@ -57,13 +59,23 @@ function ActionBody({ product, action, onDone }: { product: Product; action: Pro
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!client) return
+    setSaving(true)
     if (action === 'invest') {
-      const params = new URLSearchParams({ client: client.id, product: product.id, mode, amount: String(amount) })
-      onDone()
-      navigate(`/transactions/${TRANSACTION_SLUG[product.type]}?${params.toString()}`)
+      try {
+        // PMS and AIFs can't be bought in the app, so those go as an interest check
+        const type = alt ? 'interest' : mode === 'sip' ? 'sip' : 'lumpsum'
+        const order = await createOrder({ clientId: client.id, productId: product.id, type, amount, sipDay: type === 'sip' ? 5 : undefined, note: note.trim() || undefined })
+        toast.success(`${order.ref} sent to ${client.name.split(' ')[0]}’s app for approval.`, {
+          action: { label: 'Order book', onClick: () => navigate('/orders/book') },
+        })
+        onDone()
+      } catch {
+        toast.error('Couldn’t send the order. Try again.')
+      } finally {
+        setSaving(false)
+      }
       return
     }
-    setSaving(true)
     try {
       await createSuggestion({ clientId: client.id, productId: product.id, mode, amount, note }, profile.name)
       toast.success(`Suggested ${product.name} on ${client.name.split(' ')[0]}’s Billions app.`)
@@ -139,15 +151,24 @@ function ActionBody({ product, action, onDone }: { product: Product; action: Pro
             <p className="text-xs text-muted-foreground">Minimum {formatCompactINR(minForMode)}</p>
           </div>
 
-          {action === 'suggest' && (
+          {(action === 'suggest' || alt) && (
             <div className="space-y-1.5">
               <Label htmlFor="act-note">Message to the client</Label>
               <Textarea id="act-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Smartphone className="size-3.5" />
-                Shows in their Billions app as a suggestion from you, with the product’s disclosures.
+                {action === 'suggest'
+                  ? 'Shows in their Billions app as a suggestion from you, with the product’s disclosures.'
+                  : 'PMS and AIFs can’t be bought in the app. The client gets this note and replies if they’re interested.'}
               </p>
             </div>
+          )}
+
+          {action === 'invest' && !alt && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Smartphone className="size-3.5 shrink-0" />
+              Goes to their Billions app; they approve it with an OTP. Nothing is placed until they do. Track it in the order book.
+            </p>
           )}
 
           {warnings.length > 0 && (
@@ -171,9 +192,9 @@ function ActionBody({ product, action, onDone }: { product: Product; action: Pro
                 Send to app
               </Button>
             ) : (
-              <Button type="submit" disabled={amount < minForMode}>
-                Continue to order
-                <ArrowRight />
+              <Button type="submit" disabled={amount < minForMode || saving || client.stage === 'lead' || client.kyc === 'pending'}>
+                {saving ? <Loader2 className="animate-spin" /> : <Send />}
+                {alt ? 'Send interest check' : 'Send for approval'}
               </Button>
             )}
           </DialogFooter>

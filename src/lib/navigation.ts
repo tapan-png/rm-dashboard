@@ -1,11 +1,11 @@
 import {
-  ArrowLeftRight,
   BookOpen,
   BriefcaseBusiness,
   Calculator,
   CalendarDays,
   LayoutDashboard,
   Mail,
+  ReceiptText,
   ShieldCheck,
   UserPlus,
   Users,
@@ -47,34 +47,6 @@ const RESEARCH_PRODUCT_DETAILS: Record<(typeof PRODUCTS)[number]['id'], string[]
     'Long-short and other Category III strategies with ₹1 Cr minimum',
     'Returns, volatility and drawdowns against benchmark',
     'Fees, lock-in and exit load',
-  ],
-}
-
-const TRANSACTION_DETAILS: Record<(typeof PRODUCTS)[number]['id'], string[]> = {
-  mf: [
-    'Lumpsum purchase, SIP, redemption, switch, STP and SWP',
-    'Pick a customer, scheme and amount, then send for client approval',
-    'Order status and history',
-  ],
-  sif: [
-    'Subscription and redemption in SIF strategies',
-    'Minimum investment check across the customer’s SIF holdings',
-    'Order status and history',
-  ],
-  pms: [
-    'New PMS account, top-up and partial withdrawal',
-    'Documents and agreements needed for each action',
-    'Request status and history',
-  ],
-  'private-funds': [
-    'New commitment and contribution agreement',
-    'Drawdown notices and payment tracking',
-    'Commitment status and history',
-  ],
-  'cat-iii': [
-    'Subscription and redemption requests',
-    'Lock-in and exit load shown before a redemption',
-    'Request status and history',
   ],
 }
 
@@ -248,19 +220,31 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
       },
       {
-        id: 'transactions',
-        title: 'Transactions',
-        path: '/transactions',
-        icon: ArrowLeftRight,
-        description: 'Place and track transactions for your customers.',
-        children: PRODUCTS.map((p) => ({
-          id: `transactions-${p.id}`,
-          title: p.short,
-          pageTitle: `${p.title} transactions`,
-          path: `/transactions/${p.id}`,
-          description: `Place and track ${p.noun} transactions for your customers.`,
-          planned: TRANSACTION_DETAILS[p.id],
-        })),
+        id: 'orders',
+        title: 'Orders',
+        path: '/orders',
+        icon: ReceiptText,
+        description: 'Bulk orders, every order’s status, and your clients’ SIPs.',
+        children: [
+          {
+            id: 'orders-bulk',
+            title: 'Bulk orders',
+            path: '/orders/bulk',
+            description: 'Send one fund to many clients at once. Each client approves in their app.',
+          },
+          {
+            id: 'orders-book',
+            title: 'Order book',
+            path: '/orders/book',
+            description: 'Every order you’ve started, single or bulk, and where it stands.',
+          },
+          {
+            id: 'orders-sips',
+            title: 'SIPs',
+            path: '/orders/sips',
+            description: 'Your clients’ SIPs: debit dates, failed debits and mandates to renew.',
+          },
+        ],
       },
       {
         id: 'onboarding',

@@ -1,0 +1,807 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { format } from 'date-fns'
+import { ArrowLeft, ArrowRight, Ban, Check, Info, Loader2, Search, Send, Smartphone, TriangleAlert } from 'lucide-react'
+import { toast } from 'sonner'
+import { createBulkOrder, holdingOf, type NewOrder } from '@/api/orders'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { checkClient, type ClientCheck } from '@/features/actions/suitability'
+import { CLIENTS } from '@/mocks/clients'
+import { PRODUCTS } from '@/mocks/products'
+import { formatCompactINR, formatINR, formatNumber, ordinal } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { RISK_PROFILE_LABEL, type Client, type RiskProfile, type Segment } from '@/types/client'
+import { PRODUCT_TYPE_LABEL, type Product, type ProductType } from '@/types/product'
+import { APPROVAL_DAYS, ORDER_TYPE_LABEL } from '@/types/order'
+
+type BulkType = 'lumpsum' | 'sip' | 'switch' | 'interest'
+type AmountMode = 'same' | 'pct' | 'holding'
+
+const STEPS = ['What to send', 'Clients', 'Amounts', 'Review and send']
+const TYPE_ORDER: ProductType[] = ['mf', 'sif', 'pms', 'private', 'cat3']
+const SIP_DAYS = [1, 5, 7, 10, 15, 20, 25, 28]
+const TOGGLE_ON = 'data-[state=on]:border-primary data-[state=on]:bg-brand-50 data-[state=on]:text-brand-800'
+const VIEW_TONE = { positive: 'bg-success-muted text-positive-900', neutral: 'bg-muted text-muted-foreground', negative: 'bg-destructive/10 text-destructive' }
+
+/** Order types each product allows. PMS and AIFs can't be bought from the app, so they get an interest check. */
+const typesFor = (p: Product): BulkType[] => (p.type === 'mf' ? ['lumpsum', 'sip', 'switch'] : p.type === 'sif' ? ['lumpsum'] : ['interest'])
+
+const product = (id: string) => PRODUCTS.find((p) => p.id === id)
+
+/**
+ * One product to many clients. Four steps: product and order type, clients,
+ * amounts, then a review that runs each client's checks before sending.
+ */
+export function BulkOrderForm({ initialProductId }: { initialProductId?: string }) {
+  const navigate = useNavigate()
+  const start = initialProductId && product(initialProductId) ? initialProductId : ''
+  const [step, setStep] = useState(0)
+  const [productId, setProductId] = useState(start)
+  const [type, setType] = useState<BulkType>(start ? typesFor(product(start)!)[0] : 'lumpsum')
+  const [toProductId, setToProductId] = useState('')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [mode, setMode] = useState<AmountMode>('same')
+  const [same, setSame] = useState(0)
+  const [pct, setPct] = useState(2)
+  const [overrides, setOverrides] = useState<Record<string, number>>({})
+  const [sipDay, setSipDay] = useState(5)
+  const [included, setIncluded] = useState<Record<string, boolean>>({})
+  const [note, setNote] = useState('')
+  const [title, setTitle] = useState('')
+  const [sending, setSending] = useState(false)
+
+  const p = productId ? product(productId) : undefined
+  const to = toProductId ? product(toProductId) : undefined
+
+  const pickProduct = (id: string) => {
+    const next = product(id)!
+    setProductId(id)
+    setType(typesFor(next)[0])
+    setToProductId('')
+    setSelected(new Set())
+    setOverrides({})
+    setMode('same')
+    setSame(next.type === 'mf' ? 0 : next.minInvestment)
+  }
+  const pickType = (t: BulkType) => {
+    setType(t)
+    setSelected(new Set())
+    setOverrides({})
+    setMode(t === 'switch' ? 'holding' : 'same')
+    setPct(t === 'switch' ? 100 : 2)
+  }
+
+  const defaultAmount = (c: Client) => {
+    if (mode === 'same') return same
+    if (mode === 'holding') return Math.round((holdingOf(c.id, productId) * pct) / 100 / 1000) * 1000
+    return Math.round((c.aum * pct) / 100 / 1000) * 1000
+  }
+  const amountOf = (c: Client) => overrides[c.id] ?? defaultAmount(c)
+
+  const chosen = CLIENTS.filter((c) => selected.has(c.id))
+  const checks = new Map<string, ClientCheck>()
+  if (p && (type !== 'switch' || to)) for (const c of chosen) checks.set(c.id, checkClient(c, p, amountOf(c), type, holdingOf(c.id, p.id), type === 'switch' ? to : undefined))
+
+  /** Blocked clients never go; others go unless the RM unticks them. Risk mismatches start unticked. */
+  const isIn = (c: Client) => {
+    const ch = checks.get(c.id)
+    if (!ch || ch.block.length) return false
+    return included[c.id] ?? !ch.riskMismatch
+  }
+  const sendList = chosen.filter(isIn)
+  const total = sendList.reduce((s, c) => s + amountOf(c), 0)
+
+  const canNext =
+    step === 0 ? !!p && (type !== 'switch' || !!to) : step === 1 ? selected.size > 0 : step === 2 ? chosen.every((c) => amountOf(c) > 0) : sendList.length > 0
+
+  const goNext = () => {
+    if (step === 2) {
+      setTitle((t) => t || defaultTitle(p!, type, to))
+      setNote((n) => n || defaultNote(p!, type, to))
+    }
+    setStep((s) => s + 1)
+  }
+
+  const send = async () => {
+    if (!p) return
+    setSending(true)
+    try {
+      const items: NewOrder[] = sendList.map((c) => ({
+        clientId: c.id,
+        productId: p.id,
+        toProductId: type === 'switch' ? toProductId : undefined,
+        type,
+        amount: amountOf(c),
+        sipDay: type === 'sip' ? sipDay : undefined,
+        note: note.trim() || undefined,
+      }))
+      const batch = await createBulkOrder({ title: title.trim() || defaultTitle(p, type, to), productId: p.id, toProductId: type === 'switch' ? toProductId : undefined, type, note: note.trim() || undefined }, items)
+      toast.success(`Sent to ${items.length} clients’ apps. Track approvals in the order book.`)
+      navigate(`/orders/book?batch=${batch.id}`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Couldn’t send the bulk order.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className="rounded-lg border bg-card">
+      {/* Steps */}
+      <ol className="flex flex-wrap gap-x-6 gap-y-2 border-b px-5 py-3">
+        {STEPS.map((s, i) => (
+          <li key={s}>
+            <button
+              type="button"
+              disabled={i > step}
+              onClick={() => setStep(i)}
+              className={cn('flex items-center gap-2 text-sm', i === step ? 'font-medium text-foreground' : 'text-muted-foreground', i < step && 'hover:text-foreground')}
+            >
+              <span
+                className={cn(
+                  'flex size-6 items-center justify-center rounded-full text-xs tabular-nums',
+                  i < step ? 'bg-positive-700 text-primary-foreground' : i === step ? 'bg-primary text-primary-foreground' : 'border',
+                )}
+              >
+                {i < step ? <Check className="size-3.5" /> : i + 1}
+              </span>
+              {s}
+            </button>
+          </li>
+        ))}
+      </ol>
+
+      <div className="space-y-5 p-5">
+        {step === 0 && (
+          <StepProduct
+            p={p}
+            to={to}
+            type={type}
+            onProduct={pickProduct}
+            onType={pickType}
+            onTo={setToProductId}
+            onQuick={(id, t) => {
+              pickProduct(id)
+              pickType(t)
+            }}
+          />
+        )}
+        {step === 1 && p && <StepClients product={p} type={type} selected={selected} setSelected={setSelected} />}
+        {step === 2 && p && (
+          <StepAmounts
+            product={p}
+            type={type}
+            clients={chosen}
+            mode={mode}
+            setMode={setMode}
+            same={same}
+            setSame={setSame}
+            pct={pct}
+            setPct={setPct}
+            sipDay={sipDay}
+            setSipDay={setSipDay}
+            amountOf={amountOf}
+            setOverride={(id, v) => setOverrides((o) => ({ ...o, [id]: v }))}
+          />
+        )}
+        {step === 3 && p && (
+          <StepReview
+            product={p}
+            to={to}
+            type={type}
+            clients={chosen}
+            checks={checks}
+            amountOf={amountOf}
+            isIn={isIn}
+            setIncluded={(id, v) => setIncluded((x) => ({ ...x, [id]: v }))}
+            title={title}
+            setTitle={setTitle}
+            note={note}
+            setNote={setNote}
+            sipDay={sipDay}
+          />
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 border-t px-5 py-3">
+        {step > 0 && (
+          <Button variant="ghost" onClick={() => setStep((s) => s - 1)}>
+            <ArrowLeft />
+            Back
+          </Button>
+        )}
+        <span className="ml-auto text-sm text-muted-foreground tabular-nums">
+          {step >= 1 && `${selected.size} selected`}
+          {step === 3 && ` · ${sendList.length} will get it · ${formatCompactINR(total)}${type === 'sip' ? ' a month' : ''}`}
+        </span>
+        {step < 3 ? (
+          <Button onClick={goNext} disabled={!canNext}>
+            Next
+            <ArrowRight />
+          </Button>
+        ) : (
+          <Button onClick={send} disabled={!canNext || sending}>
+            {sending ? <Loader2 className="animate-spin" /> : <Send />}
+            Send to {sendList.length} {sendList.length === 1 ? 'client' : 'clients'}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function defaultTitle(p: Product, type: BulkType, to?: Product) {
+  const d = format(new Date(), 'd MMM')
+  if (type === 'switch' && to) return `Switch ${p.name} to ${to.name} · ${d}`
+  if (type === 'interest') return `${p.name}: interest · ${d}`
+  return `${p.name} · ${ORDER_TYPE_LABEL[type].toLowerCase()} · ${d}`
+}
+
+function defaultNote(p: Product, type: BulkType, to?: Product) {
+  if (type === 'switch' && to) return `Our research team has a better view of ${to.name} than ${p.name} right now. I’d suggest moving this money across. Approve in the app if you agree.`
+  if (type === 'interest') return `${p.name} is open for investment. It may suit your portfolio. Let me know if you’d like to know more.`
+  if (type === 'sip') return `Starting a monthly SIP in ${p.name} keeps you investing steadily. Approve in the app to set it up.`
+  return `${p.name} fits what we’ve discussed for your portfolio. Approve in the app to invest.`
+}
+
+/* ---------- Step 1 ---------- */
+
+function StepProduct({
+  p,
+  to,
+  type,
+  onProduct,
+  onType,
+  onTo,
+  onQuick,
+}: {
+  p?: Product
+  to?: Product
+  type: BulkType
+  onProduct: (id: string) => void
+  onType: (t: BulkType) => void
+  onTo: (id: string) => void
+  onQuick: (id: string, t: BulkType) => void
+}) {
+  // Starting points from Research's house view
+  const quick = [
+    ...PRODUCTS.filter((x) => x.type === 'mf' && x.houseView === 'negative').map((x) => ({
+      id: x.id,
+      t: 'switch' as BulkType,
+      label: `Switch holders out of ${x.name}`,
+      sub: `House view turned negative · ${CLIENTS.filter((c) => holdingOf(c.id, x.id) > 0).length} clients hold it`,
+    })),
+    ...PRODUCTS.filter((x) => (x.type === 'mf' || x.type === 'sif') && x.houseView === 'positive' && x.risk !== 'very-high')
+      .slice(0, 2)
+      .map((x) => ({ id: x.id, t: 'lumpsum' as BulkType, label: `Suggest ${x.name}`, sub: `House view positive · ${PRODUCT_TYPE_LABEL[x.type].short}, ${x.category.toLowerCase()}` })),
+    ...PRODUCTS.filter((x) => x.privateDetails?.status === 'closing-soon' || (x.type === 'private' && x.houseView === 'positive'))
+      .slice(0, 1)
+      .map((x) => ({ id: x.id, t: 'interest' as BulkType, label: `Check interest in ${x.name}`, sub: 'Private fund · for accredited and ₹1 Cr+ clients' })),
+  ]
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      {!p && (
+        <div className="space-y-2 lg:col-span-2">
+          <p className="text-sm font-medium">Quick starts</p>
+          <div className="grid gap-2 md:grid-cols-2">
+            {quick.map((q) => (
+              <button
+                key={q.id + q.t}
+                type="button"
+                onClick={() => onQuick(q.id, q.t)}
+                className="flex items-start gap-2 rounded-lg border p-3 text-left hover:border-brand-300 hover:bg-brand-50/60"
+              >
+                <ArrowRight className="mt-0.5 size-4 shrink-0 text-brand-700" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{q.label}</span>
+                  <span className="block text-xs text-muted-foreground">{q.sub}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className="pt-2 text-sm font-medium">Or pick any product</p>
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <Label>{type === 'switch' ? 'Switch out of' : 'Product'}</Label>
+        <Select value={p?.id ?? ''} onValueChange={onProduct}>
+          <SelectTrigger className="w-full" aria-label="Product">
+            <SelectValue placeholder="Pick a fund or strategy" />
+          </SelectTrigger>
+          <SelectContent className="max-h-80">
+            {TYPE_ORDER.map((t) => (
+              <SelectGroup key={t}>
+                <SelectLabel>{PRODUCT_TYPE_LABEL[t].long}</SelectLabel>
+                {PRODUCTS.filter((x) => x.type === t).map((x) => (
+                  <SelectItem key={x.id} value={x.id}>
+                    {x.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
+        {p && (
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <Badge className={cn('text-xs', VIEW_TONE[p.houseView])}>House view: {p.houseView}</Badge>
+            {p.category} · Minimum {formatCompactINR(p.minInvestment)}
+            {p.minSip ? ` · SIP from ${formatCompactINR(p.minSip)}` : ''}
+          </p>
+        )}
+      </div>
+
+      {p && (
+        <div className="space-y-1.5">
+          <Label>Order type</Label>
+          <ToggleGroup type="single" variant="outline" spacing={0} value={type} onValueChange={(v) => v && onType(v as BulkType)} className="w-full">
+            {typesFor(p).map((t) => (
+              <ToggleGroupItem key={t} value={t} className={cn('flex-1', TOGGLE_ON)}>
+                {t === 'switch' ? 'Switch out' : ORDER_TYPE_LABEL[t]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {type === 'interest' && (
+            <p className="flex gap-1.5 text-xs text-muted-foreground">
+              <Info className="mt-0.5 size-3.5 shrink-0" />
+              {PRODUCT_TYPE_LABEL[p.type].plural} can’t be bought in the app. Clients get a note and tell you if they’re interested; you then start the paperwork.
+            </p>
+          )}
+        </div>
+      )}
+
+      {p && type === 'switch' && (
+        <div className="space-y-1.5 lg:col-span-2">
+          <Label>Switch into</Label>
+          <Select value={to?.id ?? ''} onValueChange={onTo}>
+            <SelectTrigger className="w-full lg:w-1/2" aria-label="Switch into">
+              <SelectValue placeholder="Pick the fund to move into" />
+            </SelectTrigger>
+            <SelectContent className="max-h-80">
+              {PRODUCTS.filter((x) => x.type === 'mf' && x.id !== p.id)
+                .sort((a, b) => Number(b.house === p.house) - Number(a.house === p.house))
+                .map((x) => (
+                  <SelectItem key={x.id} value={x.id}>
+                    {x.name}
+                    {x.house === p.house ? ' · same fund house' : ''}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          {to && to.house !== p.house && (
+            <p className="flex gap-1.5 text-xs text-caution-1000">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+              Different fund houses, so this goes as a redemption and a fresh purchase. Exit load and capital gains tax may apply.
+            </p>
+          )}
+          {to && to.house === p.house && <p className="text-xs text-muted-foreground">Same fund house: a direct switch. Capital gains tax may still apply on the units sold.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ---------- Step 2 ---------- */
+
+function StepClients({
+  product,
+  type,
+  selected,
+  setSelected,
+}: {
+  product: Product
+  type: BulkType
+  selected: Set<string>
+  setSelected: (s: Set<string>) => void
+}) {
+  const [q, setQ] = useState('')
+  const [risk, setRisk] = useState<RiskProfile | 'all'>('all')
+  const [segment, setSegment] = useState<Segment | 'all'>('all')
+  const [holds, setHolds] = useState<'any' | 'yes' | 'no'>(type === 'switch' ? 'yes' : 'any')
+  const [accredited, setAccredited] = useState(false)
+
+  const pool = CLIENTS.filter((c) => type === 'interest' || c.stage === 'client')
+  const list = pool.filter((c) => {
+    const h = holdingOf(c.id, product.id)
+    const needle = q.trim().toLowerCase()
+    return (
+      (!needle || c.name.toLowerCase().includes(needle) || c.city.toLowerCase().includes(needle) || c.mobile.includes(needle)) &&
+      (risk === 'all' || c.riskProfile === risk) &&
+      (segment === 'all' || c.segment === segment) &&
+      (holds === 'any' || (holds === 'yes' ? h > 0 : h === 0)) &&
+      (!accredited || c.accredited)
+    )
+  })
+  const allOn = list.length > 0 && list.every((c) => selected.has(c.id))
+  const toggleAll = () => {
+    const next = new Set(selected)
+    list.forEach((c) => (allOn ? next.delete(c.id) : next.add(c.id)))
+    setSelected(next)
+  }
+  const toggle = (id: string) => {
+    const next = new Set(selected)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setSelected(next)
+  }
+  const holders = pool.filter((c) => holdingOf(c.id, product.id) > 0).length
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, city or phone" className="pl-8" aria-label="Search clients" />
+        </div>
+        <Select value={risk} onValueChange={(v) => setRisk(v as RiskProfile | 'all')}>
+          <SelectTrigger className="w-40" aria-label="Risk profile">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any risk profile</SelectItem>
+            {(['conservative', 'moderate', 'aggressive'] as RiskProfile[]).map((r) => (
+              <SelectItem key={r} value={r}>
+                {RISK_PROFILE_LABEL[r]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={segment} onValueChange={(v) => setSegment(v as Segment | 'all')}>
+          <SelectTrigger className="w-36" aria-label="Segment">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any segment</SelectItem>
+            {(['UHNI', 'HNI', 'Emerging'] as Segment[]).map((s) => (
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {product.type === 'mf' || product.type === 'sif' ? (
+          <Select value={holds} onValueChange={(v) => setHolds(v as 'any' | 'yes' | 'no')} disabled={type === 'switch'}>
+            <SelectTrigger className="w-52" aria-label="Holds this fund">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Holds it or not</SelectItem>
+              <SelectItem value="yes">Holds this fund ({holders})</SelectItem>
+              <SelectItem value="no">Doesn’t hold it yet</SelectItem>
+            </SelectContent>
+          </Select>
+        ) : (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-primary" checked={accredited} onChange={(e) => setAccredited(e.target.checked)} />
+            Accredited only
+          </label>
+        )}
+      </div>
+
+      <div className="max-h-[26rem] overflow-y-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 z-[1] bg-muted text-xs text-muted-foreground">
+            <tr>
+              <th className="w-10 px-3 py-2 text-left">
+                <input type="checkbox" className="size-4 accent-primary" checked={allOn} onChange={toggleAll} aria-label="Select all shown" />
+              </th>
+              <th className="px-3 py-2 text-left font-medium">Client</th>
+              <th className="px-3 py-2 text-left font-medium">Profile</th>
+              <th className="px-3 py-2 text-right font-medium">With Billions</th>
+              <th className="px-3 py-2 text-right font-medium">In this fund</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
+                  No clients match these filters.
+                </td>
+              </tr>
+            )}
+            {list.map((c) => {
+              const h = holdingOf(c.id, product.id)
+              return (
+                <tr key={c.id} className={cn('cursor-pointer border-t hover:bg-muted/50', selected.has(c.id) && 'bg-brand-50/60')} onClick={() => toggle(c.id)}>
+                  <td className="px-3 py-2">
+                    <input type="checkbox" className="size-4 accent-primary" checked={selected.has(c.id)} onChange={() => toggle(c.id)} onClick={(e) => e.stopPropagation()} aria-label={`Select ${c.name}`} />
+                  </td>
+                  <td className="px-3 py-2">
+                    <span className="font-medium">{c.name}</span>
+                    {c.stage === 'lead' && (
+                      <Badge variant="outline" className="ml-2 text-xs">
+                        Lead
+                      </Badge>
+                    )}
+                    <span className="block text-xs text-muted-foreground">{c.city}</span>
+                  </td>
+                  <td className="px-3 py-2 text-xs text-muted-foreground">
+                    {c.segment} · {RISK_PROFILE_LABEL[c.riskProfile]}
+                    {c.accredited ? ' · Accredited' : ''}
+                    {c.kyc !== 'verified' && <span className="block text-caution-1000">KYC {c.kyc}</span>}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{c.aum ? formatCompactINR(c.aum) : '–'}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{h ? formatCompactINR(h) : <span className="text-muted-foreground">–</span>}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {list.length} shown{type !== 'interest' ? '. Leads aren’t listed: they need an account before they can transact.' : '.'}
+      </p>
+    </div>
+  )
+}
+
+/* ---------- Step 3 ---------- */
+
+function AmountInput({ value, onChange, label, className }: { value: number; onChange: (v: number) => void; label: string; className?: string }) {
+  return (
+    <div className={cn('relative', className)}>
+      <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">₹</span>
+      <Input
+        inputMode="numeric"
+        aria-label={label}
+        className="pl-6 text-right tabular-nums"
+        value={value ? formatNumber(value) : ''}
+        onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, '')) || 0)}
+      />
+    </div>
+  )
+}
+
+function StepAmounts({
+  product,
+  type,
+  clients,
+  mode,
+  setMode,
+  same,
+  setSame,
+  pct,
+  setPct,
+  sipDay,
+  setSipDay,
+  amountOf,
+  setOverride,
+}: {
+  product: Product
+  type: BulkType
+  clients: Client[]
+  mode: AmountMode
+  setMode: (m: AmountMode) => void
+  same: number
+  setSame: (n: number) => void
+  pct: number
+  setPct: (n: number) => void
+  sipDay: number
+  setSipDay: (n: number) => void
+  amountOf: (c: Client) => number
+  setOverride: (id: string, v: number) => void
+}) {
+  const modes: [AmountMode, string][] =
+    type === 'switch' ? [['holding', '% of what they hold'], ['same', 'Same amount for all']] : [['same', 'Same amount for all'], ['pct', '% of their assets']]
+  const min = type === 'sip' ? (product.minSip ?? 500) : product.minInvestment
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="space-y-1.5">
+          <Label>{type === 'sip' ? 'Monthly amount' : type === 'interest' ? 'Proposed ticket' : 'Amount'}</Label>
+          <ToggleGroup type="single" variant="outline" spacing={0} value={mode} onValueChange={(v) => v && setMode(v as AmountMode)}>
+            {modes.map(([m, l]) => (
+              <ToggleGroupItem key={m} value={m} className={cn('px-3 text-xs', TOGGLE_ON)}>
+                {l}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+        {mode === 'same' ? (
+          <AmountInput value={same} onChange={setSame} label="Amount for every client" className="w-44" />
+        ) : (
+          <div className="flex items-center gap-2">
+            <Input type="number" min={1} max={100} step={0.5} value={pct} onChange={(e) => setPct(Math.min(100, Math.max(0, Number(e.target.value))))} className="w-24 text-right tabular-nums" aria-label="Percentage" />
+            <span className="text-sm text-muted-foreground">%{mode === 'pct' ? ' of each client’s assets with Billions' : ' of their holding'}</span>
+          </div>
+        )}
+        {type === 'sip' && (
+          <div className="space-y-1.5">
+            <Label>Debit date</Label>
+            <Select value={String(sipDay)} onValueChange={(v) => setSipDay(Number(v))}>
+              <SelectTrigger className="w-40" aria-label="SIP debit date">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SIP_DAYS.map((d) => (
+                  <SelectItem key={d} value={String(d)}>
+                    {ordinal(d)} of each month
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Minimum {formatCompactINR(min)}. Change any client’s amount below; that overrides the rule above.
+      </p>
+
+      <div className="max-h-[24rem] overflow-y-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 z-[1] bg-muted text-xs text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2 text-left font-medium">Client</th>
+              <th className="px-3 py-2 text-right font-medium">With Billions</th>
+              {(type === 'switch' || product.type === 'mf') && <th className="px-3 py-2 text-right font-medium">In this fund</th>}
+              <th className="w-48 px-3 py-2 text-right font-medium">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {clients.map((c) => {
+              const a = amountOf(c)
+              return (
+                <tr key={c.id} className="border-t">
+                  <td className="px-3 py-1.5">{c.name}</td>
+                  <td className="px-3 py-1.5 text-right text-muted-foreground tabular-nums">{c.aum ? formatCompactINR(c.aum) : '–'}</td>
+                  {(type === 'switch' || product.type === 'mf') && (
+                    <td className="px-3 py-1.5 text-right text-muted-foreground tabular-nums">{holdingOf(c.id, product.id) ? formatCompactINR(holdingOf(c.id, product.id)) : '–'}</td>
+                  )}
+                  <td className="px-3 py-1.5">
+                    <AmountInput value={a} onChange={(v) => setOverride(c.id, v)} label={`Amount for ${c.name}`} className={cn(a > 0 && a < min && '[&_input]:border-destructive')} />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/* ---------- Step 4 ---------- */
+
+function StepReview({
+  product,
+  to,
+  type,
+  clients,
+  checks,
+  amountOf,
+  isIn,
+  setIncluded,
+  title,
+  setTitle,
+  note,
+  setNote,
+  sipDay,
+}: {
+  product: Product
+  to?: Product
+  type: BulkType
+  clients: Client[]
+  checks: Map<string, ClientCheck>
+  amountOf: (c: Client) => number
+  isIn: (c: Client) => boolean
+  setIncluded: (id: string, v: boolean) => void
+  title: string
+  setTitle: (s: string) => void
+  note: string
+  setNote: (s: string) => void
+  sipDay: number
+}) {
+  const blocked = clients.filter((c) => checks.get(c.id)?.block.length)
+  const risky = clients.filter((c) => checks.get(c.id)?.riskMismatch && !checks.get(c.id)?.block.length)
+  return (
+    <div className="grid gap-5 2xl:grid-cols-[1fr_20rem]">
+      <div className="space-y-3">
+        <div className="flex flex-wrap gap-2 text-xs">
+          <Badge variant="secondary">{ORDER_TYPE_LABEL[type]}</Badge>
+          <Badge variant="secondary">
+            {product.name}
+            {to ? ` → ${to.name}` : ''}
+          </Badge>
+          {type === 'sip' && <Badge variant="secondary">Debits on the {ordinal(sipDay)}</Badge>}
+        </div>
+        {(blocked.length > 0 || risky.length > 0) && (
+          <div className="space-y-1 rounded-lg border border-caution-200 bg-warning-muted p-3 text-sm text-caution-1000">
+            {blocked.length > 0 && (
+              <p className="flex gap-2">
+                <Ban className="mt-0.5 size-4 shrink-0" />
+                {blocked.length} {blocked.length === 1 ? 'client is' : 'clients are'} left out because a check failed.
+              </p>
+            )}
+            {risky.length > 0 && (
+              <p className="flex gap-2">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                {risky.length} {risky.length === 1 ? 'client has' : 'clients have'} a risk profile below this product’s risk. They’re unticked; tick them only if their consent is on record.
+              </p>
+            )}
+          </div>
+        )}
+        <div className="max-h-[28rem] overflow-y-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 z-[1] bg-muted text-xs text-muted-foreground">
+              <tr>
+                <th className="w-10 px-3 py-2" />
+                <th className="px-3 py-2 text-left font-medium">Client</th>
+                <th className="px-3 py-2 text-left font-medium">Checks</th>
+                <th className="px-3 py-2 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {clients.map((c) => {
+                const ch = checks.get(c.id)
+                const blockedRow = !!ch?.block.length
+                const on = isIn(c)
+                return (
+                  <tr key={c.id} className={cn('border-t', !on && 'text-muted-foreground')}>
+                    <td className="px-3 py-2 align-top">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={on}
+                        disabled={blockedRow}
+                        onChange={(e) => setIncluded(c.id, e.target.checked)}
+                        aria-label={`Include ${c.name}`}
+                      />
+                    </td>
+                    <td className="px-3 py-2 align-top">
+                      <span className={cn(on && 'font-medium')}>{c.name}</span>
+                      <span className="block text-xs text-muted-foreground">{RISK_PROFILE_LABEL[c.riskProfile]}</span>
+                    </td>
+                    <td className="px-3 py-2 align-top text-xs">
+                      {ch?.block.map((b) => (
+                        <span key={b} className="flex items-center gap-1 text-destructive">
+                          <Ban className="size-3 shrink-0" />
+                          {b}
+                        </span>
+                      ))}
+                      {ch?.warn.map((w) => (
+                        <span key={w} className="flex items-center gap-1 text-caution-1000">
+                          <TriangleAlert className="size-3 shrink-0" />
+                          {w}
+                        </span>
+                      ))}
+                      {ch && !ch.block.length && !ch.warn.length && (
+                        <span className="flex items-center gap-1 text-success">
+                          <Check className="size-3" />
+                          All clear
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right align-top font-semibold tabular-nums">{formatINR(amountOf(c))}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="bulk-title">Name for this bulk order</Label>
+          <Input id="bulk-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <p className="text-xs text-muted-foreground">Only you see this, in the order book.</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="bulk-note">Message to clients</Label>
+          <Textarea id="bulk-note" rows={5} value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <p className="flex gap-1.5 rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">
+          <Smartphone className="mt-0.5 size-3.5 shrink-0" />
+          {type === 'interest'
+            ? 'Each client gets this in their Billions app with the product’s disclosures, and can reply that they’re interested.'
+            : `Each client gets the order in their Billions app with the scheme documents, and approves it with an OTP. Nothing is placed until they do. Requests expire after ${APPROVAL_DAYS} days.`}
+        </p>
+      </div>
+    </div>
+  )
+}

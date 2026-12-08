@@ -3,7 +3,6 @@ import { ArrowRight, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { OrderHandoff } from '@/features/actions/OrderHandoff'
 import type { NavNode } from '@/types/navigation'
 
 /**
@@ -19,8 +18,6 @@ export function PlaceholderPage({ node }: { node: NavNode }) {
         description={node.description}
         actions={<Badge variant="secondary">In design</Badge>}
       />
-
-      {node.path.startsWith('/transactions/') && <OrderHandoff />}
 
       {node.planned && node.planned.length > 0 && (
         <Card>

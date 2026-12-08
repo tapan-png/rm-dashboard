@@ -16,6 +16,9 @@ import type { NavNode } from '@/types/navigation'
 // Calculators pull in the charting library, so load them only when one is opened
 const CalculatorPage = lazy(() => import('@/pages/CalculatorPage').then((m) => ({ default: m.CalculatorPage })))
 const ComparePage = lazy(() => import('@/pages/ComparePage').then((m) => ({ default: m.ComparePage })))
+const BulkOrdersPage = lazy(() => import('@/pages/BulkOrdersPage').then((m) => ({ default: m.BulkOrdersPage })))
+const OrderBookPage = lazy(() => import('@/pages/OrderBookPage').then((m) => ({ default: m.OrderBookPage })))
+const SipsPage = lazy(() => import('@/pages/SipsPage').then((m) => ({ default: m.SipsPage })))
 
 function PageSkeleton() {
   return (
@@ -37,6 +40,21 @@ function PageSkeleton() {
 const BUILT_PAGES: Record<string, ReactNode> = {
   calendar: <CalendarPage />,
   calculators: <CalculatorsPage />,
+  'orders-book': (
+    <Suspense fallback={<PageSkeleton />}>
+      <OrderBookPage />
+    </Suspense>
+  ),
+  'orders-bulk': (
+    <Suspense fallback={<PageSkeleton />}>
+      <BulkOrdersPage />
+    </Suspense>
+  ),
+  'orders-sips': (
+    <Suspense fallback={<PageSkeleton />}>
+      <SipsPage />
+    </Suspense>
+  ),
   compare: (
     <Suspense fallback={<PageSkeleton />}>
       <ComparePage />
