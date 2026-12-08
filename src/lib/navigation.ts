@@ -248,6 +248,21 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
       },
       {
+        id: 'transactions',
+        title: 'Transactions',
+        path: '/transactions',
+        icon: ArrowLeftRight,
+        description: 'Place and track transactions for your customers.',
+        children: PRODUCTS.map((p) => ({
+          id: `transactions-${p.id}`,
+          title: p.short,
+          pageTitle: `${p.title} transactions`,
+          path: `/transactions/${p.id}`,
+          description: `Place and track ${p.noun} transactions for your customers.`,
+          planned: TRANSACTION_DETAILS[p.id],
+        })),
+      },
+      {
         id: 'onboarding',
         title: 'Onboarding',
         path: '/onboarding',
@@ -321,21 +336,6 @@ export const NAV_SECTIONS: NavSection[] = [
             ],
           },
         ],
-      },
-      {
-        id: 'transactions',
-        title: 'Transactions',
-        path: '/transactions',
-        icon: ArrowLeftRight,
-        description: 'Place and track transactions for your customers.',
-        children: PRODUCTS.map((p) => ({
-          id: `transactions-${p.id}`,
-          title: p.short,
-          pageTitle: `${p.title} transactions`,
-          path: `/transactions/${p.id}`,
-          description: `Place and track ${p.noun} transactions for your customers.`,
-          planned: TRANSACTION_DETAILS[p.id],
-        })),
       },
       {
         id: 'tools',

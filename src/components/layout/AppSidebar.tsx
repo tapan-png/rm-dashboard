@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, House } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   Sidebar,
@@ -19,37 +19,43 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { DashboardSwitcher } from '@/components/layout/DashboardSwitcher'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { useAuth } from '@/hooks/useAuth'
+import { dashboardFor } from '@/lib/dashboards'
 import { NAV_SECTIONS, isNodeActive } from '@/lib/navigation'
 import type { NavNode } from '@/types/navigation'
 
 export function AppSidebar() {
   const { profile } = useAuth()
   const { pathname } = useLocation()
+  const cms = dashboardFor(pathname).id === 'cms'
 
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
-              <Link to="/">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
-                  B
-                </span>
-                <span className="flex flex-col leading-tight">
-                  <span className="text-sm font-semibold">Billions</span>
-                  <span className="text-xs text-muted-foreground">RM Dashboard</span>
-                </span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <DashboardSwitcher />
       </SidebarHeader>
 
       <SidebarContent className="gap-2 pt-2">
-        {NAV_SECTIONS.map((section) => {
+        {/* The CMS dashboard has no modules yet, only its home */}
+        {cms && (
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-1.5">
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={pathname === '/cms'} tooltip="CMS Home">
+                    <Link to="/cms">
+                      <House />
+                      <span>Home</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+        {!cms && NAV_SECTIONS.map((section) => {
           const items = section.items.filter((n) => !n.adminOnly || profile.role === 'admin')
           if (items.length === 0) return null
           return (

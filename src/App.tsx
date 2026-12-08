@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { flattenNav } from '@/lib/navigation'
 import { CalculatorsPage } from '@/pages/CalculatorsPage'
 import { CalendarPage } from '@/pages/CalendarPage'
+import { CmsPage } from '@/pages/CmsPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
@@ -73,6 +74,7 @@ export default function App() {
             }
           />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/cms" element={<CmsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

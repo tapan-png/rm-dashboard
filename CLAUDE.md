@@ -406,7 +406,7 @@
 \f0\b\fs36 \cf0 Screens and flows (v1)\
 \pard\pardeftab720\sa240\partightenfactor0
 
-\f1\b0\fs24 \cf0 The dashboard is for relationship managers who look after the top users of the Billions app. It has 12 modules: ten sit in the left sidebar in the order below, Login is a separate screen, and User Profile opens from the RM menu at the bottom of the sidebar. The information architecture lives in src/lib/navigation.ts, which drives the sidebar, routes and breadcrumbs, so change it there first and keep this table in step. A module's own path (e.g. /customers) opens its first page. Every page is a placeholder until it is designed; details arrive one module at a time.\
+\f1\b0\fs24 \cf0 The dashboard is for relationship managers who look after the top users of the Billions app. It has 12 modules: ten sit in the left sidebar in the order below, Login is a separate screen, and User Profile opens from the RM menu at the bottom of the sidebar. A switcher on the Billions name at the top of the sidebar moves between the RM Dashboard (the default, and the one being built) and the CMS Dashboard (a placeholder at /cms for now). The information architecture lives in src/lib/navigation.ts, which drives the sidebar, routes and breadcrumbs, so change it there first and keep this table in step. A module's own path (e.g. /customers) opens its first page. Every page is a placeholder until it is designed; details arrive one module at a time.\
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrt\brdrnil \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -595,12 +595,12 @@
 \clvertalc \clshdrawnil \clwWidth9400\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx8640
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 
-\f3\fs26 \cf0 /onboarding/:type
+\f3\fs26 \cf0 /transactions/:product
 \f1\fs24 \cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Onboarding \uc0\u8250  Individual Demat, Minor Demat, HUF Demat, NRI Demat, AIF, Accreditation\cell 
+\cf0 Transactions \uc0\u8250  MF, SIF, PMS, Private Funds, Cat III Funds\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 One flow per account type, with each application's status. Slugs: individual-demat, minor-demat, huf-demat, nri-demat, aif, accreditation\cell \row
+\cf0 Mock transaction flows per product, same slugs as Research products. No real orders.\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -608,12 +608,12 @@
 \clvertalc \clshdrawnil \clwWidth9400\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx8640
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 
-\f3\fs26 \cf0 /transactions/:product
+\f3\fs26 \cf0 /onboarding/:type
 \f1\fs24 \cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Transactions \uc0\u8250  MF, SIF, PMS, Private Funds, Cat III Funds\cell 
+\cf0 Onboarding \uc0\u8250  Individual Demat, Minor Demat, HUF Demat, NRI Demat, AIF, Accreditation\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Mock transaction flows per product, same slugs as Research products. No real orders.\cell \row
+\cf0 One flow per account type, with each application's status. Slugs: individual-demat, minor-demat, huf-demat, nri-demat, aif, accreditation\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
