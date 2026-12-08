@@ -37,6 +37,9 @@ type SidebarContextProps = {
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
   toggleSidebar: () => void
+  /** Collapsed, but shown full width over the page while hovered */
+  peek: boolean
+  setPeek: (peek: boolean) => void
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
@@ -65,6 +68,7 @@ function SidebarProvider({
 }) {
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
+  const [peek, setPeek] = React.useState(false)
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
@@ -119,8 +123,10 @@ function SidebarProvider({
       openMobile,
       setOpenMobile,
       toggleSidebar,
+      peek: peek && !open,
+      setPeek,
     }),
-    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
+    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar, peek]
   )
 
   return (
@@ -159,7 +165,9 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { isMobile, state, openMobile, setOpenMobile, peek, setPeek } = useSidebar()
+  const peekTimer = React.useRef<number | undefined>(undefined)
+  React.useEffect(() => () => window.clearTimeout(peekTimer.current), [])
 
   if (collapsible === "none") {
     return (
@@ -205,8 +213,9 @@ function Sidebar({
   return (
     <div
       className="group peer hidden text-sidebar-foreground md:block"
-      data-state={state}
-      data-collapsible={state === "collapsed" ? collapsible : ""}
+      data-state={peek ? "expanded" : state}
+      data-peek={peek}
+      data-collapsible={state === "collapsed" && !peek ? collapsible : ""}
       data-variant={variant}
       data-side={side}
       data-slot="sidebar"
@@ -218,6 +227,7 @@ function Sidebar({
           "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
+          "group-data-[peek=true]:w-(--sidebar-width-icon)",
           variant === "floating" || variant === "inset"
             ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
@@ -232,8 +242,21 @@ function Sidebar({
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+          "group-data-[peek=true]:z-30 group-data-[peek=true]:shadow-xl",
           className
         )}
+        // Collapsed to icons: hovering opens it over the page, leaving opens space for content
+        onMouseEnter={() => {
+          if (state !== "collapsed" || collapsible !== "icon") return
+          window.clearTimeout(peekTimer.current)
+          peekTimer.current = window.setTimeout(() => setPeek(true), 120)
+        }}
+        onMouseLeave={(e) => {
+          window.clearTimeout(peekTimer.current)
+          // Keep it open while one of its menus (e.g. the RM menu) is open
+          if (e.currentTarget.querySelector('[aria-expanded="true"][aria-haspopup="menu"]')) return
+          setPeek(false)
+        }}
         {...props}
       >
         <div
@@ -499,7 +522,7 @@ function SidebarMenuButton({
   tooltip?: string | React.ComponentProps<typeof TooltipContent>
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const Comp = asChild ? Slot.Root : "button"
-  const { isMobile, state } = useSidebar()
+  const { isMobile, state, peek } = useSidebar()
 
   const button = (
     <Comp
@@ -528,7 +551,7 @@ function SidebarMenuButton({
       <TooltipContent
         side="right"
         align="center"
-        hidden={state !== "collapsed" || isMobile}
+        hidden={state !== "collapsed" || peek || isMobile}
         {...tooltip}
       />
     </Tooltip>

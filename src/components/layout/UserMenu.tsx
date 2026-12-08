@@ -19,7 +19,7 @@ const ROLE_LABEL = { admin: 'Admin', rm: 'Relationship Manager' } as const
 /** The RM's chip at the bottom of the sidebar, with profile and log out. */
 export function UserMenu() {
   const { profile } = useAuth()
-  const { isMobile } = useSidebar()
+  const { isMobile, setPeek } = useSidebar()
   const navigate = useNavigate()
 
   const handleSignOut = async () => {
@@ -30,7 +30,8 @@ export function UserMenu() {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <DropdownMenu>
+        {/* Closing the menu also closes the hover-opened sidebar */}
+        <DropdownMenu onOpenChange={(o) => !o && setPeek(false)}>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
               <Avatar className="size-8">

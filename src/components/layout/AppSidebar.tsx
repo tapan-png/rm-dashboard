@@ -17,6 +17,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarRail,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { useAuth } from '@/hooks/useAuth'
@@ -47,7 +48,7 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarHeader>
 
-      <SidebarContent>
+      <SidebarContent className="gap-2 pt-2">
         {NAV_SECTIONS.map((section) => {
           const items = section.items.filter((n) => !n.adminOnly || profile.role === 'admin')
           if (items.length === 0) return null
@@ -55,7 +56,7 @@ export function AppSidebar() {
             <SidebarGroup key={section.id}>
               {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
               <SidebarGroupContent>
-                <SidebarMenu>
+                <SidebarMenu className="gap-1.5">
                   {items.map((node) => (
                     <ModuleItem key={node.id} node={node} pathname={pathname} />
                   ))}
@@ -77,6 +78,9 @@ export function AppSidebar() {
 /** A top-level module: a direct link, or a collapsible list of its pages. */
 function ModuleItem({ node, pathname }: { node: NavNode; pathname: string }) {
   const active = isNodeActive(node, pathname)
+  const { state, peek } = useSidebar()
+  // As an icon rail, sub-pages are hidden, so the module icon shows where you are
+  const rail = state === 'collapsed' && !peek
   const [open, setOpen] = useState(active)
   // Open the module when navigation lands inside it (e.g. from a link on a page).
   const [wasActive, setWasActive] = useState(active)
@@ -104,14 +108,14 @@ function ModuleItem({ node, pathname }: { node: NavNode; pathname: string }) {
     <Collapsible asChild open={open} onOpenChange={setOpen} className="group/collapsible">
       <SidebarMenuItem>
         <CollapsibleTrigger asChild>
-          <SidebarMenuButton tooltip={node.title} isActive={active && !open}>
+          <SidebarMenuButton tooltip={node.title} isActive={active && (!open || rail)}>
             {Icon && <Icon />}
             <span>{node.title}</span>
             <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
           </SidebarMenuButton>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <SidebarMenuSub>
+          <SidebarMenuSub className="my-1 gap-1">
             {node.children.map((child) => (
               <SubItem key={child.id} node={child} pathname={pathname} />
             ))}
