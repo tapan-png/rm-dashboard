@@ -68,6 +68,12 @@ const ROWS: Row[] = [
   ['c-050', 'Mehul Shah HUF', '9825210250', 'Surat', 'HNI', 'moderate', 31700000, 'verified', false, '2026-11-30', 'client'],
   ['c-051', 'Kinjal Shah', '9825210251', 'Surat', 'HNI', 'moderate', 0, 'verified', false, '', 'app'],
   ['c-052', 'Raghav Iyer', '9840044552', 'Chennai', 'Emerging', 'aggressive', 0, 'verified', false, '', 'app'],
+  // Entities run by family offices
+  ['c-056', 'Sethi Family Trust', '9810055656', 'Delhi', 'UHNI', 'moderate', 92500000, 'verified', true, '2026-11-22', 'client'],
+  ['c-057', 'KS Ventures LLP', '9810055657', 'Delhi', 'HNI', 'aggressive', 48000000, 'verified', true, '2026-11-22', 'client'],
+  ['c-058', 'Kapoor Holdings Pvt Ltd', '9811021358', 'Gurugram', 'UHNI', 'moderate', 135000000, 'verified', true, '2026-12-03', 'client'],
+  ['c-059', 'Arjun Kapoor Family Trust', '9811021359', 'Gurugram', 'HNI', 'conservative', 64000000, 'verified', true, '2026-12-03', 'client'],
+  ['c-060', 'Shah Textiles Pvt Ltd', '9825210260', 'Surat', 'HNI', 'conservative', 57500000, 'verified', false, '2026-11-30', 'client'],
 ]
 
 const emailOf = (name: string) => name.toLowerCase().replace(/[^a-z ]/g, '').split(' ').join('.') + '@example.com'
@@ -80,6 +86,47 @@ export const HOUSEHOLDS: { id: string; name: string; members: [string, Relation]
   { id: 'h-shah', name: 'Shah family', members: [['c-030', 'self'], ['c-050', 'huf'], ['c-051', 'spouse']] },
   { id: 'h-iyer', name: 'Iyer family', members: [['c-004', 'self'], ['c-052', 'child']] },
 ]
+
+/**
+ * Single-family offices: a team (often a CIO) that runs a family's money across
+ * people and entities, and usually approves every trade.
+ */
+export const FAMILY_OFFICES: {
+  id: string
+  name: string
+  /** The family it serves */
+  householdId?: string
+  /** Customers it manages: family members and entities */
+  members: string[]
+  contact: { name: string; role: string; mobile: string; email: string }
+  mandate: string[]
+}[] = [
+  {
+    id: 'fo-sethi',
+    name: 'Sethi Family Office',
+    householdId: 'h-sethi',
+    members: ['c-005', 'c-048', 'c-056', 'c-057'],
+    contact: { name: 'Rohan Bhalla', role: 'Chief investment officer', mobile: '9810077001', email: 'rohan.bhalla@example.com' },
+    mandate: ['The family office approves every trade', 'Consolidated report every month', 'No small caps in the trust'],
+  },
+  {
+    id: 'fo-kapoor',
+    name: 'Kapoor Capital',
+    members: ['c-011', 'c-058', 'c-059'],
+    contact: { name: 'Leena D’Mello', role: 'Head of investments', mobile: '9811077002', email: 'leena.dmello@example.com' },
+    mandate: ['Trades over ₹50 L need the CIO’s sign-off', 'Quarterly review with the family', 'Private markets up to 25%'],
+  },
+  {
+    id: 'fo-shah',
+    name: 'Shah Family Office',
+    householdId: 'h-shah',
+    members: ['c-030', 'c-050', 'c-060'],
+    contact: { name: 'Hiren Desai', role: 'Family CFO', mobile: '9825077003', email: 'hiren.desai@example.com' },
+    mandate: ['Company treasury stays in debt and arbitrage', 'Consolidated report every quarter'],
+  },
+]
+
+const ENTITIES: Record<string, Client['entity']> = { 'c-056': 'trust', 'c-057': 'llp', 'c-058': 'company', 'c-059': 'trust', 'c-060': 'company' }
 
 /** Who referred whom (referred → referrer) */
 const REFERRED_BY: Record<string, string> = {
@@ -148,6 +195,8 @@ export const CLIENTS: Client[] = ROWS.map(([id, name, mobile, city, segment, ris
     referredBy: REFERRED_BY[id],
     approxNetWorth: lead?.approxNetWorth,
     ...householdOf.get(id),
+    rmId: 'rm-001',
+    entity: ENTITIES[id],
     lead: lead ? (({ approxNetWorth: _nw, ...info }) => info)(lead) : undefined,
   }
 })

@@ -13,6 +13,7 @@ import {
 import type { NavNode, NavSection } from '@/types/navigation'
 import { CALCULATORS } from '@/features/tools/calculators/registry'
 import { CLIENTS } from '@/mocks/clients'
+import { ORG_CUSTOMERS } from '@/mocks/team'
 
 /** Investment products the RM can research and transact in. */
 const PRODUCTS = [
@@ -121,7 +122,7 @@ export const NAV_SECTIONS: NavSection[] = [
             id: 'clients',
             title: 'Clients',
             path: '/customers/clients',
-            description: 'Everyone assigned to you on the Billions app: invested clients and app users who haven’t invested yet.',
+            description: 'Everyone assigned to you on the Billions app: invested clients and app users who haven’t invested yet. Households and family offices are tabs here.',
           },
           {
             id: 'leads',
@@ -130,10 +131,11 @@ export const NAV_SECTIONS: NavSection[] = [
             description: 'People you’ve added who aren’t on the app yet. They join once they verify their mobile.',
           },
           {
-            id: 'households',
-            title: 'Households',
-            path: '/customers/households',
-            description: 'Families grouped together, with what they hold as a whole.',
+            id: 'all-customers',
+            title: 'All Customers',
+            path: '/customers/all',
+            description: 'Every customer on Billions and the RM who looks after them. Assign or reassign RMs here.',
+            adminOnly: true,
           },
         ],
       },
@@ -379,7 +381,7 @@ export interface NavEntry {
 
 /** Pages below a sidebar node, keyed by the node's path: path segment -> title. */
 const SUB_PAGES: Record<string, (segment: string) => string | undefined> = {
-  '/customers/clients': (id) => CLIENTS.find((c) => c.id === id)?.name ?? (id.startsWith('l-') ? 'Customer' : undefined),
+  '/customers/clients': (id) => [...CLIENTS, ...ORG_CUSTOMERS].find((c) => c.id === id)?.name ?? (id.startsWith('l-') ? 'Customer' : undefined),
   '/tools/calculators': (id) => CALCULATORS.find((c) => c.id === id)?.title,
 }
 

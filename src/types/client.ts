@@ -36,6 +36,14 @@ export const RELATION_LABEL: Record<Relation, string> = {
   huf: 'HUF',
 }
 
+export type EntityType = 'trust' | 'llp' | 'company'
+
+export const ENTITY_LABEL: Record<EntityType, string> = {
+  trust: 'Family trust',
+  llp: 'LLP',
+  company: 'Private limited company',
+}
+
 /** A lead's place in the RM's pipeline. Once the lead verifies their mobile they join the app and leave the pipeline. */
 export type LeadStage = 'new' | 'contacted' | 'meeting' | 'lost'
 
@@ -99,6 +107,10 @@ export interface Client {
   approxNetWorth?: number
   householdId?: string
   relation?: Relation
+  /** The RM who looks after them; missing when no one has been assigned yet */
+  rmId?: string
+  /** People are individuals; a family office may also hold money through these */
+  entity?: EntityType
   /** Pipeline details, for leads */
   lead?: LeadInfo
 }

@@ -56,7 +56,10 @@ export function AppSidebar() {
           </SidebarGroup>
         )}
         {!cms && NAV_SECTIONS.map((section) => {
-          const items = section.items.filter((n) => !n.adminOnly || profile.role === 'admin')
+          // Admin-only modules and pages are hidden from RMs
+          const allowed = (n: NavNode): boolean => !n.adminOnly || profile.role === 'admin'
+          const prune = (n: NavNode): NavNode => (n.children ? { ...n, children: n.children.filter(allowed).map(prune) } : n)
+          const items = section.items.filter(allowed).map(prune)
           if (items.length === 0) return null
           return (
             <SidebarGroup key={section.id}>

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { Check, ChevronsUpDown, Loader2, MessageSquareText, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { allCustomers, createLead, findDuplicate } from '@/api/customers'
+import { ME } from '@/api/customerStore'
+import { rmName } from '@/mocks/team'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -112,10 +114,17 @@ function Body({ onDone }: { onDone: () => void }) {
           <div className="flex items-start gap-2 rounded-lg bg-caution-100 p-3 text-sm text-caution-1000">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" />
             <span>
-              {dup.name} is already on Billions ({STAGE_LABEL[dup.stage].toLowerCase()}, {formatMobile(dup.mobile)}).{' '}
-              <Link to={dup.stage === 'lead' ? `/customers/leads?lead=${dup.id}` : `/customers/clients/${dup.id}`} className="font-medium underline" onClick={onDone}>
-                Open them
-              </Link>
+              {dup.name} is already on Billions ({STAGE_LABEL[dup.stage].toLowerCase()}, {formatMobile(dup.mobile)})
+              {dup.rmId === ME ? (
+                <>
+                  .{' '}
+                  <Link to={dup.stage === 'lead' ? `/customers/leads?lead=${dup.id}` : `/customers/clients/${dup.id}`} className="font-medium underline" onClick={onDone}>
+                    Open them
+                  </Link>
+                </>
+              ) : (
+                `, ${dup.rmId ? `looked after by ${rmName(dup.rmId)}` : 'with no RM yet'}. Ask an admin to assign them to you.`
+              )}
             </span>
           </div>
         )}

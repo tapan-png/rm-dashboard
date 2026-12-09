@@ -20,7 +20,7 @@ const BulkOrdersPage = lazy(() => import('@/pages/BulkOrdersPage').then((m) => (
 const OrderBookPage = lazy(() => import('@/pages/OrderBookPage').then((m) => ({ default: m.OrderBookPage })))
 const ClientsPage = lazy(() => import('@/pages/ClientsPage').then((m) => ({ default: m.ClientsPage })))
 const LeadsPage = lazy(() => import('@/pages/LeadsPage').then((m) => ({ default: m.LeadsPage })))
-const HouseholdsPage = lazy(() => import('@/pages/HouseholdsPage').then((m) => ({ default: m.HouseholdsPage })))
+const AllCustomersPage = lazy(() => import('@/pages/AllCustomersPage').then((m) => ({ default: m.AllCustomersPage })))
 const Client360Page = lazy(() => import('@/pages/Client360Page').then((m) => ({ default: m.Client360Page })))
 const SipsPage = lazy(() => import('@/pages/SipsPage').then((m) => ({ default: m.SipsPage })))
 
@@ -69,9 +69,9 @@ const BUILT_PAGES: Record<string, ReactNode> = {
       <LeadsPage />
     </Suspense>
   ),
-  households: (
+  'all-customers': (
     <Suspense fallback={<PageSkeleton />}>
-      <HouseholdsPage />
+      <AllCustomersPage />
     </Suspense>
   ),
   compare: (
@@ -118,6 +118,8 @@ export default function App() {
               </Suspense>
             }
           />
+          {/* Households moved into Clients as a tab */}
+          <Route path="/customers/households" element={<Navigate to="/customers/clients?list=households" replace />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/cms" element={<CmsPage />} />
           <Route path="*" element={<NotFoundPage />} />

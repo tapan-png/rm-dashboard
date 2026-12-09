@@ -64,7 +64,7 @@
     --m-text-2: #6c6c6c;
 
     /* shadcn variables, mapped onto Meridian */
-    --background: color-mix(in srgb, var(--m-card) 50%, var(--m-bg));
+    --background: var(--m-neutral-100);
     --foreground: var(--m-primary-900);
     --card: var(--m-neutral-100);
     --card-foreground: var(--m-primary-900);
@@ -92,7 +92,7 @@
     --chart-4: var(--m-yellow-600);
     --chart-5: var(--m-red-500);
     --radius: 0.25rem;
-    --sidebar: var(--m-bg);
+    --sidebar: var(--m-neutral-100);
     --sidebar-foreground: var(--m-primary-900);
     --sidebar-primary: var(--m-secondary-800);
     --sidebar-primary-foreground: var(--m-neutral-100);

@@ -89,7 +89,7 @@ export function LeadsBoard() {
           {COLUMNS.map((col) => {
             const items = open.filter((c) => c.lead!.stage === col.stage).sort((a, b) => (a.lead!.nextActionDate ?? '9').localeCompare(b.lead!.nextActionDate ?? '9'))
             return (
-              <section key={col.stage} className="rounded-xl bg-muted/50 p-3" aria-label={LEAD_STAGE_LABEL[col.stage]}>
+              <section key={col.stage} className="rounded-xl border p-3" aria-label={LEAD_STAGE_LABEL[col.stage]}>
                 <header className="mb-2 flex items-baseline justify-between gap-2 px-1">
                   <h2 className="text-sm font-medium">
                     {LEAD_STAGE_LABEL[col.stage]} <span className="text-muted-foreground tabular-nums">{items.length}</span>
@@ -111,7 +111,7 @@ export function LeadsBoard() {
             )
           })}
 
-          <section className="rounded-xl border border-positive-700/30 bg-positive-100/40 p-3" aria-label="Joined the app">
+          <section className="rounded-xl border border-positive-700/30 p-3" aria-label="Joined the app">
             <header className="mb-2 flex items-baseline justify-between gap-2 px-1">
               <h2 className="text-sm font-medium">
                 Joined the app <span className="text-muted-foreground tabular-nums">{joined.length}</span>

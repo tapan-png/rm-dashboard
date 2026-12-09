@@ -496,7 +496,7 @@
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 \cf0 Customers \uc0\u8250  Clients\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Everyone assigned to the RM on the app (invested clients and app users not yet invested): AUM with Billions, external assets, share of wallet, 1M change, XIRR, last contact, products held and flags; ready-made views (new to you, showing interest, at risk, overdue, idle cash, not tracking); a products-held matrix; select several for a bulk order or export\cell \row
+\cf0 Tabs: All clients, Households, Family offices. All clients is everyone assigned to the RM on the app (invested clients and app users not yet invested): AUM with Billions, external assets, share of wallet, 1M change, XIRR, last contact, products held and flags; ready-made views; a products-held matrix; select several for a bulk order or export. Households groups families; Family offices shows each office with its contact, people and entities (trusts, LLPs, companies) and how they like to work\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -530,12 +530,12 @@
 \clvertalc \clshdrawnil \clwWidth9400\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx8640
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 
-\f3\fs26 \cf0 /customers/households
+\f3\fs26 \cf0 /customers/all
 \f1\fs24 \cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Customers \uc0\u8250  Households\cell 
+\cf0 Customers \uc0\u8250  All Customers (admin only)\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Families grouped together (head, spouse, HUF, minors), with family totals with Billions and tracked elsewhere\cell \row
+\cf0 Every customer on Billions with the RM who looks after them (or No RM yet when the automatic rules by city and book size could not place them); RM book sizes; assign or reassign an RM, one or many at a time, with a handover note\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880

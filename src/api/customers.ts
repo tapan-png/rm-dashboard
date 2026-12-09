@@ -4,13 +4,13 @@
  * lead changes, notes, nudges and proposals are kept in localStorage.
  */
 import { addDays, format } from 'date-fns'
-import { allCustomers, change, customerById, KEYS, read, write } from '@/api/customerStore'
-import { HOUSEHOLDS } from '@/mocks/clients'
+import { allCustomers, change, customerById, KEYS, ME, myCustomers, read, write } from '@/api/customerStore'
+import { FAMILY_OFFICES, HOUSEHOLDS } from '@/mocks/clients'
 import { ACTIVITY, GOALS, MOCK_PROPOSALS, MODELS } from '@/mocks/engagement'
 import { aumHistory, HOLDINGS, LINKED_ACCOUNTS } from '@/mocks/portfolio'
 import type { Client, LeadInfo, LeadSource } from '@/types/client'
 
-export { allCustomers, customerById, subscribeCustomers } from '@/api/customerStore'
+export { allCustomers, customerById, myCustomers, subscribeCustomers } from '@/api/customerStore'
 import type { AppActivity, Goal, ModelPortfolio, Proposal, ProposalLine } from '@/types/engagement'
 import { PROPOSAL_DAYS } from '@/types/engagement'
 import type { AumPoint, LinkedAccount, PortfolioHolding } from '@/types/portfolio'
@@ -19,9 +19,42 @@ const delay = () => new Promise((r) => setTimeout(r, 200 + Math.random() * 200))
 const today = () => format(new Date(), 'yyyy-MM-dd')
 
 
+/** The signed-in RM's customers */
 export async function getCustomers(): Promise<Client[]> {
   await delay()
+  return myCustomers()
+}
+
+/** Everyone on Billions, for admins */
+export async function getAllCustomers(): Promise<Client[]> {
+  await delay()
   return allCustomers()
+}
+
+/* ---------- Assigning customers to RMs (admin) ---------- */
+
+export interface Assignment {
+  customerId: string
+  from?: string
+  to: string
+  at: string
+  by: string
+  note?: string
+}
+
+export const assignmentsOf = (customerId: string) => read<Assignment[]>(KEYS.assignments, []).filter((a) => a.customerId === customerId)
+
+/** Moves customers to an RM, with a handover note the new RM sees. */
+export async function assignRm(customerIds: string[], rmId: string, by: string, note?: string): Promise<void> {
+  await delay()
+  const log = read<Assignment[]>(KEYS.assignments, [])
+  for (const id of customerIds) {
+    const c = customerById(id)
+    if (!c || c.rmId === rmId) continue
+    log.push({ customerId: id, from: c.rmId, to: rmId, at: new Date().toISOString(), by, note: note?.trim() || undefined })
+    change(id, { rmId, assignedAt: today(), assignedBy: 'admin', lastContact: '' })
+  }
+  write(KEYS.assignments, log)
 }
 
 export async function getCustomer(id: string): Promise<Client | undefined> {
@@ -31,6 +64,8 @@ export async function getCustomer(id: string): Promise<Client | undefined> {
 
 export const householdOf = (c: Client) => HOUSEHOLDS.find((h) => h.id === c.householdId)
 export const HOUSEHOLD_LIST = HOUSEHOLDS
+export const FAMILY_OFFICE_LIST = FAMILY_OFFICES
+export const familyOfficeOf = (c: Client) => FAMILY_OFFICES.find((f) => f.members.includes(c.id))
 
 /* ---------- Leads ---------- */
 
@@ -71,6 +106,7 @@ export async function createLead(input: NewLead): Promise<Client> {
     stage: 'lead',
     assignedAt: now,
     assignedBy: 'self',
+    rmId: ME,
     referredBy: input.referredBy,
     approxNetWorth: nw,
     lead: { stage: 'new', source: input.source, createdAt: now, stageSince: now, inviteSentAt: new Date().toISOString(), nextAction: 'First call', nextActionDate: format(addDays(new Date(), 1), 'yyyy-MM-dd'), notes: input.notes?.trim() || undefined },

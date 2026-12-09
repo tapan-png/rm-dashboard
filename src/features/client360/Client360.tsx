@@ -4,7 +4,8 @@ import { formatDistanceToNowStrict } from 'date-fns'
 import { ArrowLeft, CalendarPlus, MessageCircle, PhoneCall, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { getPortfolio, householdOf, markContacted, subscribeCustomers, type Portfolio } from '@/api/customers'
-import { customerById } from '@/api/customerStore'
+import { customerById, ME } from '@/api/customerStore'
+import { rmName } from '@/mocks/team'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -194,6 +195,7 @@ function Header({ client: c, summary: s }: { client: Client; summary: CustomerSu
                 {home.name}
               </Link>
             )}
+            {c.rmId !== ME && <span className="font-medium text-caution-1000">{c.rmId ? `Looked after by ${rmName(c.rmId)}` : 'No RM yet'}</span>}
             <span>
               {ASSIGNED_BY_LABEL[c.assignedBy]} on {new Date(c.assignedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
             </span>

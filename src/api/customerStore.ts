@@ -4,6 +4,8 @@
  * portfolios; the rest of the customers API is in customers.ts.
  */
 import { CLIENTS } from '@/mocks/clients'
+import { CURRENT_USER } from '@/mocks/currentUser'
+import { ORG_CUSTOMERS } from '@/mocks/team'
 import type { Client, LeadInfo } from '@/types/client'
 
 export const KEYS = {
@@ -12,6 +14,7 @@ export const KEYS = {
   notes: 'rm-dashboard:notes',
   nudges: 'rm-dashboard:nudges',
   proposals: 'rm-dashboard:proposals',
+  assignments: 'rm-dashboard:assignments',
 }
 
 export function read<T>(key: string, fallback: T): T {
@@ -44,10 +47,10 @@ export function subscribeCustomers(l: () => void) {
 
 export type Change = Partial<Omit<Client, 'lead'>> & { lead?: Partial<LeadInfo> }
 
-/** Every customer with the RM's changes applied. Synchronous, for lookups. */
+/** Every customer on Billions, whoever looks after them, with changes applied. Synchronous, for lookups. */
 export function allCustomers(): Client[] {
   const changes = read<Record<string, Change>>(KEYS.changes, {})
-  return [...CLIENTS, ...read<Client[]>(KEYS.leads, [])].map((c) => {
+  return [...CLIENTS, ...ORG_CUSTOMERS, ...read<Client[]>(KEYS.leads, [])].map((c) => {
     const ch = changes[c.id]
     if (!ch) return c
     return { ...c, ...ch, lead: c.lead || ch.lead ? ({ ...c.lead, ...ch.lead } as LeadInfo) : undefined }
@@ -55,6 +58,10 @@ export function allCustomers(): Client[] {
 }
 
 export const customerById = (id: string) => allCustomers().find((c) => c.id === id)
+
+/** The signed-in RM's own customers */
+export const ME = CURRENT_USER.id
+export const myCustomers = () => allCustomers().filter((c) => c.rmId === ME)
 
 
 export function change(id: string, ch: Change) {

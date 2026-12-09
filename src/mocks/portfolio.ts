@@ -12,6 +12,7 @@
  */
 import { addDays, addMonths, format, subMonths, subYears } from 'date-fns'
 import { CLIENTS } from '@/mocks/clients'
+import { ORG_CUSTOMERS } from '@/mocks/team'
 import { POSITIONS } from '@/mocks/positions'
 import { PRODUCTS, seeded } from '@/mocks/products'
 import type { Client } from '@/types/client'
@@ -127,6 +128,8 @@ function billionsHoldings(c: Client): PortfolioHolding[] {
 
   // Which other Billions products this client holds, by size and eligibility
   const classes: AssetClass[] = []
+  // Customers outside this RM's fixtures have no fund positions yet, so give them some here
+  if (!mfs.length) classes.push('mf')
   if (c.aum >= 2e6 && rnd() < 0.6) classes.push('sif')
   if (c.aum >= 1e7) classes.push('pms')
   if (c.accredited) classes.push(rnd() < 0.7 ? 'private' : 'startups', 'cat3')
@@ -143,13 +146,13 @@ function billionsHoldings(c: Client): PortfolioHolding[] {
   const out = [...mfs]
   chosen.forEach((cls, i) => {
     const amount = amounts[i]
-    const parts = cls === 'global' ? 3 : cls === 'pms' || cls === 'sif' ? 1 + Math.floor(rnd() * 2) : 1
+    const parts = cls === 'global' || cls === 'mf' ? 3 : cls === 'pms' || cls === 'sif' ? 1 + Math.floor(rnd() * 2) : 1
     const sizes = split(rnd, amount, parts)
-    const products = cls === 'sif' ? byType('sif') : cls === 'pms' ? byType('pms') : cls === 'cat3' ? byType('cat3') : cls === 'private' ? byType('private') : []
+    const products = cls === 'mf' ? byType('mf') : cls === 'sif' ? byType('sif') : cls === 'pms' ? byType('pms') : cls === 'cat3' ? byType('cat3') : cls === 'private' ? byType('private') : []
     const shuffled = [...products].sort(() => rnd() - 0.5)
     sizes.forEach((v, j) => {
       const p = shuffled[j]
-      if (p) out.push(holding(rnd, c, 'billions', cls, p.name, p.house, v, { productId: p.id }))
+      if (p) out.push(holding(rnd, c, 'billions', cls, p.name, p.house, v, { productId: p.id, ...(cls === 'mf' ? { plan: 'regular' as const } : {}) }))
       else if (cls === 'global') out.push(holding(rnd, c, 'billions', cls, US_STOCKS[(j + Math.floor(rnd() * 7)) % US_STOCKS.length], 'Dhan (GIFT City)', v))
       else if (cls === 'baskets') out.push(holding(rnd, c, 'billions', cls, pick(rnd, BASKETS), 'Billions', v))
       else if (cls === 'startups') out.push(holding(rnd, c, 'billions', cls, pick(rnd, STARTUPS), 'Infinyte Club', v))
@@ -192,11 +195,21 @@ const TRACKING: Record<string, TrackingLevel> = {
 }
 
 /** Rough size of what app users hold elsewhere, ₹ */
-const APP_WEALTH: Record<string, number> = { 'c-033': 21000000, 'c-034': 268000000, 'c-041': 184000000, 'c-044': 46000000 }
+const APP_WEALTH: Record<string, number> = {
+  'c-033': 21000000,
+  'c-034': 268000000,
+  'c-041': 184000000,
+  'c-044': 46000000,
+  'o-108': 90000000,
+  'o-110': 310000000,
+  'o-113': 220000000,
+}
 
 export function trackingLevel(c: Client): TrackingLevel {
   if (c.stage === 'lead') return 'none'
   if (TRACKING[c.id]) return TRACKING[c.id]
+  // App users who haven't invested only show external assets if they've linked some
+  if (c.stage === 'app') return APP_WEALTH[c.id] ? 'all' : 'none'
   const r = seeded('pf-track-' + c.id)()
   return r < 0.62 ? 'all' : r < 0.84 ? 'partial' : 'none'
 }
@@ -287,7 +300,7 @@ function externalHoldings(c: Client): { holdings: PortfolioHolding[]; accounts: 
 
 /* ---------- Everything together ---------- */
 
-const built = CLIENTS.map((c) => ({ c, bil: c.stage === 'client' ? billionsHoldings(c) : [], ext: externalHoldings(c) }))
+const built = [...CLIENTS, ...ORG_CUSTOMERS].map((c) => ({ c, bil: c.stage === 'client' ? billionsHoldings(c) : [], ext: externalHoldings(c) }))
 
 export const HOLDINGS: PortfolioHolding[] = built.flatMap((b) => [...b.bil, ...b.ext.holdings])
 export const LINKED_ACCOUNTS: LinkedAccount[] = built.flatMap((b) => b.ext.accounts)
