@@ -2,12 +2,13 @@ import { formatCompactINR, formatPct } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { byBucket, CONCENTRATED, concentration, overlaps, taxView } from '@/features/customers/insights'
 import { modelPortfolioOf } from '@/api/modelPortfolio'
-import { AssetClassAnalysis, FundActionsSection } from './AssetClassAnalysis'
+import { AssetAnalysis, FundActionsSection } from './AssetClassAnalysis'
+import { assetViews } from './assetInsights'
 import { fundActions } from './fundActions'
 import { defaultModelFor } from '@/mocks/engagement'
 import { BUCKET_LABEL, BUCKET_ORDER } from '@/types/portfolio'
 import type { ClientCtx } from './Client360'
-import { assetClassRows, modelMixFor } from './assetClassInsights'
+import { modelMixFor } from './assetClassInsights'
 import { BUCKET_COLOR, Empty, Section } from './bits'
 
 export function AnalysisTab({ client, portfolio, now, goTo }: ClientCtx) {
@@ -22,7 +23,6 @@ export function AnalysisTab({ client, portfolio, now, goTo }: ClientCtx) {
   // Model mix for their risk profile, by bucket
   const model = defaultModelFor(client)
   const modelMix = modelMixFor(client)
-  const classes = assetClassRows(client, holdings, now)
   // Their model portfolio's funds, largest first; the default model's until they have one
   const pf = modelPortfolioOf(client.id)
   const plan = (pf?.lines ?? model.funds).slice().sort((a, b) => b.weight - a.weight).map((l) => l.productId)
@@ -55,8 +55,6 @@ export function AnalysisTab({ client, portfolio, now, goTo }: ClientCtx) {
           </ul>
         )}
       </Section>
-
-      <AssetClassAnalysis holdings={holdings} now={now} goTo={goTo} classes={classes} plan={plan} />
 
       <FundActionsSection client={client} actions={actions} goTo={goTo} />
 
@@ -133,6 +131,8 @@ export function AnalysisTab({ client, portfolio, now, goTo }: ClientCtx) {
           </ul>
         )}
       </Section>
+
+      <AssetAnalysis views={assetViews(client, holdings, now, plan)} now={now} plan={plan} />
     </div>
   )
 }
