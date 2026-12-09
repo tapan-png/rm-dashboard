@@ -1,0 +1,235 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { addDays, format, formatDistanceToNowStrict, parseISO } from 'date-fns'
+import { ArrowRight, Bell, Loader2 } from 'lucide-react'
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
+import { toast } from 'sonner'
+import { activityOf, goalsOf, nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
+import { remindersBetween } from '@/api/reminders'
+import { Button } from '@/components/ui/button'
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
+import { formatCompactINR } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { FLAG_STYLE } from '@/features/customers/CustomerBits'
+import { FLAG_LABEL, FLAG_TONE, FAMILY, nudgesFor, type FlagId } from '@/features/customers/insights'
+import type { ClientCtx, TabId } from './Client360'
+import { Empty, Section } from './bits'
+import { goalProgress } from './goalMath'
+
+/** What each flag means for this client, and the quickest way to act on it */
+function flagAction(flag: FlagId, ctx: ClientCtx): { text: string; tab?: TabId; nudge?: NudgeKind; schedule?: boolean } {
+  const s = ctx.summary
+  const first = ctx.client.name.split(' ')[0]
+  switch (flag) {
+    case 'new':
+      return { text: `Assigned to you ${formatDistanceToNowStrict(parseISO(ctx.client.assignedAt), { addSuffix: true })}. Introduce yourself.`, schedule: true }
+    case 'overdue':
+      return { text: `No contact for ${s.daysSinceContact} days.`, schedule: true }
+    case 'not-tracking':
+      return { text: `${first} hasn’t linked their accounts, so you only see what’s with Billions.`, nudge: 'track-assets' }
+    case 'consent':
+      return { text: 'An Account Aggregator consent expired; those values are out of date.', nudge: 'renew-consent' }
+    case 'failed-sip':
+      return { text: 'A SIP debit failed. Check the balance or the mandate.', tab: 'orders' }
+    case 'idle-cash':
+      return { text: `${formatCompactINR(s.idleCash)} is sitting in savings accounts.`, tab: 'products' }
+    case 'fd-maturing':
+      return { text: `${formatCompactINR(s.maturingSoon)} in FDs matures in the next 30 days.`, tab: 'products' }
+    case 'concentrated':
+      return { text: 'One holding is a large share of their money.', tab: 'analysis' }
+    case 'lagging':
+      return { text: 'Some funds trail their benchmark or are on the house view’s sell list.', tab: 'analysis' }
+    case 'kyc':
+      return { text: ctx.client.kyc === 'pending' ? 'KYC isn’t complete; nothing can be invested.' : 'KYC expires soon.', nudge: 'finish-kyc' }
+    case 'redeem':
+      return { text: `${first} looked at redeeming. Call before the money leaves.`, tab: 'activity' }
+    case 'interest':
+      return { text: 'Showing interest in the app.', tab: 'activity' }
+  }
+}
+
+export function OverviewTab(ctx: ClientCtx) {
+  const { client, portfolio, summary, now, goTo } = ctx
+  const nudges = nudgesFor(summary, portfolio.holdings)
+  const activity = activityOf(client.id).slice(0, 5)
+  const goals = goalsOf(client.id)
+  const dates = remindersBetween(now, addDays(now, 60)).filter((r) => r.clientId === client.id)
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <div className="space-y-4 lg:col-span-2">
+        <Section title="To act on" description="Worked out from their holdings, SIPs and what they do in the app.">
+          {summary.flags.length === 0 ? (
+            <Empty>Nothing needs you right now.</Empty>
+          ) : (
+            <ul className="divide-y">
+              {summary.flags.map((f) => (
+                <FlagRow key={f} flag={f} ctx={ctx} />
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="Value over 12 months" description="With Billions and external assets, at each month end.">
+          {portfolio.history.length && (summary.billions || summary.external) ? <TrendChart ctx={ctx} /> : <Empty>No history yet.</Empty>}
+        </Section>
+      </div>
+
+      <div className="space-y-4">
+        <Section title="Suggest next" action={<Button variant="link" size="sm" className="h-auto p-0" onClick={() => goTo('products')}>All products</Button>}>
+          {nudges.length === 0 ? (
+            <Empty>{client.kyc === 'pending' ? 'Nothing can be suggested until their KYC is complete.' : 'They hold everything that suits them.'}</Empty>
+          ) : (
+            <ul className="space-y-2">
+              {nudges.map((n) => (
+                <li key={n.family}>
+                  <button type="button" onClick={() => goTo('products')} className="w-full rounded-lg border p-3 text-left hover:bg-muted/50">
+                    <span className="flex items-center justify-between gap-2 text-sm font-medium">
+                      {n.title}
+                      <span className="rounded bg-muted px-1.5 py-px text-xs font-normal">{FAMILY[n.family].short}</span>
+                    </span>
+                    <span className="mt-1 block text-xs text-muted-foreground">{n.why}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="In the app" action={<Button variant="link" size="sm" className="h-auto p-0" onClick={() => goTo('activity')}>All activity</Button>}>
+          {activity.length === 0 ? (
+            <Empty>No recent activity.</Empty>
+          ) : (
+            <ul className="space-y-2.5">
+              {activity.map((a) => (
+                <li key={a.id} className="flex gap-2 text-sm">
+                  <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', a.signal === 'risk' ? 'bg-negative-700' : a.signal === 'interest' ? 'bg-positive-700' : 'bg-muted-foreground/40')} />
+                  <span className="min-w-0">
+                    {a.text}
+                    <span className="block text-xs text-muted-foreground">{formatDistanceToNowStrict(parseISO(a.at), { addSuffix: true })}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="Goals" action={<Button variant="link" size="sm" className="h-auto p-0" onClick={() => goTo('goals')}>Details</Button>}>
+          {goals.length === 0 ? (
+            <Empty>No goals set in the app.</Empty>
+          ) : (
+            <ul className="space-y-3">
+              {goals.map((g) => {
+                const p = goalProgress(g, now)
+                return (
+                  <li key={g.id} className="text-sm">
+                    <span className="flex justify-between gap-2">
+                      <span className="truncate">{g.name}</span>
+                      <span className={cn('shrink-0 text-xs', p.onTrack ? 'text-positive-800' : 'text-negative-800')}>{p.onTrack ? 'On track' : `Short by ${formatCompactINR(p.shortfall)}`}</span>
+                    </span>
+                    <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted">
+                      <span className={cn('block h-full rounded-full', p.onTrack ? 'bg-positive-700' : 'bg-caution-600')} style={{ width: `${Math.min(100, p.fundedPct)}%` }} />
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="Coming up">
+          {dates.length === 0 ? (
+            <Empty>No dates in the next 60 days.</Empty>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {dates.slice(0, 5).map((r) => (
+                <li key={r.id} className="flex justify-between gap-3">
+                  <span className="min-w-0 truncate">{r.title}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{format(parseISO(r.date), 'd MMM')}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
+    </div>
+  )
+}
+
+function FlagRow({ flag, ctx }: { flag: FlagId; ctx: ClientCtx }) {
+  const a = flagAction(flag, ctx)
+  const [busy, setBusy] = useState(false)
+  const sent = a.nudge && nudgesOf(ctx.client.id).some((n) => n.kind === a.nudge)
+  const nudge = async () => {
+    setBusy(true)
+    try {
+      await sendNudge(ctx.client.id, a.nudge!)
+      toast.success(`Sent “${NUDGE_TEXT[a.nudge!]}” to ${ctx.client.name.split(' ')[0]}’s app.`)
+    } catch {
+      toast.error('Couldn’t send that. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+      <span className={cn('rounded px-1.5 py-px text-xs', FLAG_STYLE[FLAG_TONE[flag]])}>{FLAG_LABEL[flag]}</span>
+      <span className="min-w-0 flex-1 text-sm">{a.text}</span>
+      {a.nudge &&
+        (sent ? (
+          <span className="text-xs text-muted-foreground">Nudge sent</span>
+        ) : (
+          <Button size="sm" variant="outline" onClick={nudge} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" /> : <Bell />}
+            Nudge in the app
+          </Button>
+        ))}
+      {a.schedule && (
+        <Button size="sm" variant="outline" asChild>
+          <Link to={`/calendar?with=${ctx.client.id}&title=${encodeURIComponent(flag === 'new' ? 'Intro call' : 'Catch-up call')}`}>Schedule a call</Link>
+        </Button>
+      )}
+      {a.tab && (
+        <Button size="sm" variant="ghost" onClick={() => ctx.goTo(a.tab!)}>
+          See
+          <ArrowRight />
+        </Button>
+      )}
+    </li>
+  )
+}
+
+const chartConfig: ChartConfig = {
+  billions: { label: 'With Billions', color: 'var(--chart-1)' },
+  external: { label: 'External', color: 'var(--chart-2)' },
+}
+
+function TrendChart({ ctx }: { ctx: ClientCtx }) {
+  const data = ctx.portfolio.history.map((p) => ({ ...p, label: format(parseISO(p.month + '-01'), 'MMM yy') }))
+  return (
+    <ChartContainer config={chartConfig} className="h-56 w-full">
+      <AreaChart data={data} margin={{ left: 0, right: 8, top: 8 }}>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} fontSize={12} />
+        <YAxis tickLine={false} axisLine={false} width={56} fontSize={12} tickFormatter={(v: number) => formatCompactINR(v).replace('₹', '')} />
+        <ChartTooltip
+          content={
+            <ChartTooltipContent
+              formatter={(value, name, item) => (
+                <div className="flex w-full items-center justify-between gap-4">
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
+                    <span className="size-2.5 rounded-[2px]" style={{ background: item.color }} />
+                    {chartConfig[String(name)]?.label}
+                  </span>
+                  <span className="font-medium tabular-nums text-foreground">{formatCompactINR(Number(value))}</span>
+                </div>
+              )}
+            />
+          }
+        />
+        <Area dataKey="external" stackId="a" type="monotone" fill="var(--color-external)" stroke="var(--color-external)" fillOpacity={0.35} />
+        <Area dataKey="billions" stackId="a" type="monotone" fill="var(--color-billions)" stroke="var(--color-billions)" fillOpacity={0.5} />
+      </AreaChart>
+    </ChartContainer>
+  )
+}

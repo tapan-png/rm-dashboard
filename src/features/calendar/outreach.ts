@@ -44,7 +44,7 @@ export function overdueClients(now: Date, logs: Record<string, MeetingLog>): Ove
   const upcoming = eventsBetween(now, addDays(now, 14))
   const slots = freeSlots(now, upcoming)
   return CLIENTS.filter((c) => c.stage === 'client')
-    .map((client) => ({ client, days: differenceInCalendarDays(now, lastContactOf(client, logs)) }))
+    .map((client) => ({ client, days: differenceInCalendarDays(now, lastContactOf(client, logs) ?? parseISO(client.assignedAt)) }))
     .filter(({ client, days }) => days > NO_CONTACT_DAYS[client.segment])
     .sort((a, b) => b.days - NO_CONTACT_DAYS[b.client.segment] - (a.days - NO_CONTACT_DAYS[a.client.segment]))
     .map(({ client, days }) => {

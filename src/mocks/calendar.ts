@@ -48,6 +48,8 @@ const locationFor = (clientId: string) => (HOME_AREA[clientId] ? `${HOME_AREA[cl
 const TITLES_CLIENT = ['Portfolio review', 'SIP top-up discussion', 'PMS options walkthrough', 'Tax harvesting before March', 'Quarterly review', 'Rebalancing proposal', 'FD maturity: what next']
 const TITLES_LEAD = ['Intro call', 'Onboarding: documents', 'First proposal walkthrough']
 const SLOTS: [number, number][] = [[10, 30], [12, 0], [14, 0], [15, 30], [17, 30]]
+/** Meetings are only with customers the RM has spoken to */
+const MET = CLIENTS.filter((c) => c.lastContact)
 const MODES: MeetingMode[] = ['call', 'video', 'in-person']
 
 function clientEvents(day: Date): CalendarEvent[] {
@@ -61,7 +63,7 @@ function clientEvents(day: Date): CalendarEvent[] {
     // Most in-person meetings are with Mumbai clients at home; the rest visit the office
     const local = Object.keys(HOME_AREA)
     const localId = mode === 'in-person' && rnd() < 0.6 ? local[Math.floor(rnd() * local.length)] : null
-    const client = CLIENTS.find((c) => c.id === localId) ?? CLIENTS[Math.floor(rnd() * CLIENTS.length)]
+    const client = CLIENTS.find((c) => c.id === localId) ?? MET[Math.floor(rnd() * MET.length)]
     const titles = client.stage === 'lead' ? TITLES_LEAD : TITLES_CLIENT
     const mins = mode === 'in-person' ? 60 : rnd() < 0.5 ? 30 : 45
     return {

@@ -20,12 +20,17 @@ export interface PrepLink {
 export function prepPoints(client: Client, event: CalendarEvent, suggestions: Suggestion[], now: Date): PrepPoint[] {
   const pts: PrepPoint[] = []
   if (client.stage === 'lead') {
-    pts.push({ tone: 'info', text: 'Still a lead with no account. Aim to agree on onboarding and the documents needed.' })
+    pts.push({ tone: 'info', text: 'Still a lead, not on the app yet. Ask them to verify their mobile from the invite SMS.' })
+  }
+  if (client.stage === 'app') {
+    pts.push({ tone: 'info', text: 'On the app but nothing invested through Billions yet. Start with their goals and what they already hold.' })
   }
   if (client.kyc === 'expiring') pts.push({ tone: 'warning', text: 'KYC expires soon. Ask for updated documents on this call.' })
   if (client.kyc === 'pending') pts.push({ tone: 'warning', text: 'KYC isn’t complete. Nothing can be invested until it is.' })
-  const since = differenceInCalendarDays(now, lastContactOf(client))
-  if (since > 21) pts.push({ tone: 'warning', text: `Last spoke ${since} days ago. Start by catching up.` })
+  const last = lastContactOf(client)
+  const since = last ? differenceInCalendarDays(now, last) : null
+  if (since === null) pts.push({ tone: 'info', text: 'Your first conversation. Introduce yourself and how you can help.' })
+  else if (since > 21) pts.push({ tone: 'warning', text: `Last spoke ${since} days ago. Start by catching up.` })
   else pts.push({ tone: 'info', text: `Last spoke ${since === 0 ? 'today' : since === 1 ? 'yesterday' : `${since} days ago`}.` })
   for (const s of suggestions.slice(0, 2)) {
     const p = PRODUCTS.find((x) => x.id === s.productId)

@@ -1,7 +1,7 @@
 import { addDays, endOfMonth, format, isAfter, parseISO, setDate, startOfDay, startOfMonth } from 'date-fns'
 import { CLIENTS } from '@/mocks/clients'
 import { MOCK_BATCHES, MOCK_ORDERS } from '@/mocks/orders'
-import { holdingValue } from '@/mocks/positions'
+import { HOLDINGS } from '@/mocks/portfolio'
 import { PRODUCTS } from '@/mocks/products'
 import { SIPS } from '@/mocks/sips'
 import type { Client } from '@/types/client'
@@ -212,16 +212,6 @@ export async function sendSipReminder(sipId: string, kind: 'balance' | 'mandate'
 
 /* ---------- Holdings (mutual funds and SIFs held through Billions) ---------- */
 
-/** Holdings change as completed orders settle: switches and redemptions take money out, buys add it. */
-const settled = new Map<string, number>()
-for (const o of MOCK_ORDERS) {
-  if (o.status !== 'completed') continue
-  const add = (productId: string, v: number) => settled.set(`${o.clientId}|${productId}`, (settled.get(`${o.clientId}|${productId}`) ?? 0) + v)
-  if (o.type === 'switch' || o.type === 'redeem') add(o.productId, -o.amount)
-  if (o.type === 'switch' && o.toProductId) add(o.toProductId, o.amount)
-  if (o.type === 'lumpsum') add(o.productId, o.amount)
-}
-
-/** What a client holds in a fund through Billions today, ₹. */
+/** What a client holds in a fund through Billions today, ₹. Completed mock orders are already reflected in the holdings. */
 export const holdingOf = (clientId: string, productId: string): number =>
-  Math.max(0, holdingValue(clientId, productId) + (settled.get(`${clientId}|${productId}`) ?? 0))
+  HOLDINGS.filter((h) => h.clientId === clientId && h.productId === productId && h.source === 'billions').reduce((s, h) => s + h.value, 0)

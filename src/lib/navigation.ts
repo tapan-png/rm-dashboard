@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import type { NavNode, NavSection } from '@/types/navigation'
 import { CALCULATORS } from '@/features/tools/calculators/registry'
+import { CLIENTS } from '@/mocks/clients'
 
 /** Investment products the RM can research and transact in. */
 const PRODUCTS = [
@@ -117,37 +118,22 @@ export const NAV_SECTIONS: NavSection[] = [
         description: 'Everyone you manage, from leads to invested clients.',
         children: [
           {
-            id: 'all-customers',
-            title: 'All Customers',
-            path: '/customers/all',
-            description: 'Every client and lead in one searchable list.',
-            planned: [
-              'Search by name, PAN, mobile or email',
-              'Filter by type (client or lead), segment and risk profile',
-              'AUM, last contact and KYC status for each customer',
-            ],
-          },
-          {
             id: 'clients',
             title: 'Clients',
             path: '/customers/clients',
-            description: 'Customers with investments on Billions.',
-            planned: [
-              'Sortable table: name, AUM, 1Y return, risk profile, last contact and KYC status',
-              'Filters by segment and risk profile',
-              'Open a client’s 360 view: portfolio, SIPs, goals, activity and notes',
-            ],
+            description: 'Everyone assigned to you on the Billions app: invested clients and app users who haven’t invested yet.',
           },
           {
             id: 'leads',
             title: 'Leads',
             path: '/customers/leads',
-            description: 'Prospects you are working to bring on board.',
-            planned: [
-              'Pipeline by stage: new, contacted, meeting set, onboarding',
-              'Lead source, expected ticket size and next action',
-              'Start onboarding to convert a lead into a client',
-            ],
+            description: 'People you’ve added who aren’t on the app yet. They join once they verify their mobile.',
+          },
+          {
+            id: 'households',
+            title: 'Households',
+            path: '/customers/households',
+            description: 'Families grouped together, with what they hold as a whole.',
           },
         ],
       },
@@ -393,6 +379,7 @@ export interface NavEntry {
 
 /** Pages below a sidebar node, keyed by the node's path: path segment -> title. */
 const SUB_PAGES: Record<string, (segment: string) => string | undefined> = {
+  '/customers/clients': (id) => CLIENTS.find((c) => c.id === id)?.name ?? (id.startsWith('l-') ? 'Customer' : undefined),
   '/tools/calculators': (id) => CALCULATORS.find((c) => c.id === id)?.title,
 }
 

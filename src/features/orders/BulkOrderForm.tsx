@@ -38,14 +38,14 @@ const product = (id: string) => PRODUCTS.find((p) => p.id === id)
  * One product to many clients. Four steps: product and order type, clients,
  * amounts, then a review that runs each client's checks before sending.
  */
-export function BulkOrderForm({ initialProductId }: { initialProductId?: string }) {
+export function BulkOrderForm({ initialProductId, initialClientIds = [] }: { initialProductId?: string; initialClientIds?: string[] }) {
   const navigate = useNavigate()
   const start = initialProductId && product(initialProductId) ? initialProductId : ''
   const [step, setStep] = useState(0)
   const [productId, setProductId] = useState(start)
   const [type, setType] = useState<BulkType>(start ? typesFor(product(start)!)[0] : 'lumpsum')
   const [toProductId, setToProductId] = useState('')
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(initialClientIds))
   const [mode, setMode] = useState<AmountMode>('same')
   const [same, setSame] = useState(0)
   const [pct, setPct] = useState(2)

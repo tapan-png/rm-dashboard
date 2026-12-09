@@ -1,0 +1,298 @@
+import { useMemo, useState, type FormEvent } from 'react'
+import { Loader2, Plus, Send, Smartphone, TriangleAlert, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { goalsOf, MODEL_LIST, sendProposal } from '@/api/customers'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { useAuth } from '@/hooks/useAuth'
+import { formatCompactINR, formatINR } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { defaultModelFor, productName, TAILOR_THRESHOLD } from '@/mocks/engagement'
+import { PRODUCTS } from '@/mocks/products'
+import type { ProposalLine } from '@/types/engagement'
+import type { ClientCtx } from './Client360'
+
+/** How far a fund can move from the model without a team lead's sign-off, percentage points */
+const MAX_SHIFT = 10
+
+const FUND_POOL = PRODUCTS.filter((p) => (p.type === 'mf' || p.type === 'sif') && p.houseView !== 'negative')
+
+function linesFor(modelId: string): ProposalLine[] {
+  const m = MODEL_LIST.find((x) => x.id === modelId)!
+  return m.funds.map((f) => ({ productId: f.productId, modelWeight: f.weight, weight: f.weight }))
+}
+
+/** Plain-language differences from the model, as the app shows them */
+function differencesOf(lines: ProposalLine[]): string[] {
+  const out: string[] = []
+  const skipped = lines.filter((l) => l.modelWeight > 0 && l.weight === 0)
+  const added = lines.filter((l) => l.modelWeight === 0 && l.weight > 0)
+  if (skipped.length) out.push(`Skips ${skipped.length} ${skipped.length === 1 ? 'fund' : 'funds'}`)
+  if (added.length) out.push(`Adds ${added.map((l) => productName(l.productId)).join(', ')}`)
+  for (const l of lines) {
+    if (l.modelWeight > 0 && l.weight > 0 && l.weight !== l.modelWeight) {
+      const p = PRODUCTS.find((x) => x.id === l.productId)
+      out.push(`${l.weight > l.modelWeight ? 'More' : 'Less'} in ${p?.type === 'sif' ? 'the SIF' : (p?.category.toLowerCase() ?? 'one fund')}`)
+    }
+  }
+  return [...new Set(out)].slice(0, 4)
+}
+
+export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => void }) {
+  const { client, portfolio } = ctx
+  const { profile } = useAuth()
+  const canTailor = client.aum >= TAILOR_THRESHOLD || ctx.summary.netWorth >= TAILOR_THRESHOLD
+  const goals = goalsOf(client.id)
+  const [modelId, setModelId] = useState(defaultModelFor(client).id)
+  const [goalId, setGoalId] = useState<string>('none')
+  const [lines, setLines] = useState<ProposalLine[]>(() => linesFor(defaultModelFor(client).id))
+  // Start from part of their idle cash, between ₹5 L and ₹50 L
+  const [lumpsum, setLumpsum] = useState(() => Math.round(Math.min(5000000, Math.max(500000, ctx.summary.idleCash * 0.5)) / 100000) * 100000)
+  const [sip, setSip] = useState(50000)
+  const first = client.name.split(' ')[0]
+  const [note, setNote] = useState(`${first}, here’s your plan, set up for your ${client.riskProfile} profile. Take a look and tell me what you think.`)
+  const [saving, setSaving] = useState(false)
+
+  const total = lines.reduce((s, l) => s + l.weight, 0)
+  const diffs = useMemo(() => differencesOf(lines), [lines])
+  const bigShifts = lines.filter((l) => Math.abs(l.weight - l.modelWeight) > MAX_SHIFT && l.weight > 0)
+  const heldFunds = new Set(portfolio.holdings.filter((h) => h.productId).map((h) => h.productId!))
+  const alreadyHeld = lines.filter((l) => heldFunds.has(l.productId) && l.weight > 0)
+  const valid = total === 100 && (lumpsum > 0 || sip > 0)
+
+  const pickModel = (id: string) => {
+    setModelId(id)
+    setLines(linesFor(id))
+  }
+  const setWeight = (id: string, w: number, reason?: string) => setLines((ls) => ls.map((l) => (l.productId === id ? { ...l, weight: Math.max(0, Math.min(100, w)), reason: reason ?? l.reason } : l)))
+  const remove = (id: string) => setLines((ls) => ls.flatMap((l) => (l.productId !== id ? [l] : l.modelWeight ? [{ ...l, weight: 0, reason: l.reason ?? 'Not needed' }] : [])))
+  const add = (id: string) => setLines((ls) => [...ls, { productId: id, modelWeight: 0, weight: 0 }])
+
+  /** Skip model funds the client already holds and spread their weight over the rest */
+  const skipHeld = () => {
+    setLines((ls) => {
+      const freed = ls.filter((l) => heldFunds.has(l.productId)).reduce((s, l) => s + l.weight, 0)
+      const keep = ls.filter((l) => !heldFunds.has(l.productId) && l.weight > 0)
+      const keepTotal = keep.reduce((s, l) => s + l.weight, 0) || 1
+      let left = freed
+      const next = ls.map((l) => {
+        if (heldFunds.has(l.productId)) return { ...l, weight: 0, reason: 'Already holds it' }
+        if (l.weight === 0) return l
+        const extra = Math.round((freed * l.weight) / keepTotal)
+        left -= extra
+        return { ...l, weight: l.weight + extra }
+      })
+      const lastKept = next.findLastIndex((l) => l.weight > 0)
+      if (lastKept >= 0) next[lastKept] = { ...next[lastKept], weight: next[lastKept].weight + left }
+      return next
+    })
+  }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!valid) return
+    setSaving(true)
+    try {
+      const p = await sendProposal({ clientId: client.id, modelId, goalId: goalId === 'none' ? undefined : goalId, lines, lumpsum, sip, note: note.trim(), differences: diffs })
+      toast.success(`${p.ref} sent. ${first} sees it as “Ready to review” in the app.`)
+      onClose()
+    } catch {
+      toast.error('Couldn’t send the proposal. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-3xl" onFocusOutside={(e) => e.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle>{canTailor ? 'Tailor a model portfolio' : 'Send a model portfolio'}</DialogTitle>
+          <DialogDescription>
+            For {client.name}. {canTailor ? 'Change weights, skip or add funds; the client reviews and accepts with an OTP.' : 'Tailoring is for clients with ₹1 Cr or more, so this sends the model as is.'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Model</Label>
+              <Select value={modelId} onValueChange={pickModel}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {MODEL_LIST.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name} · {m.riskLabel}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>For a goal</Label>
+              <Select value={goalId} onValueChange={setGoalId}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No particular goal</SelectItem>
+                  {goals.map((g) => (
+                    <SelectItem key={g.id} value={g.id}>
+                      {g.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-medium">Funds</h3>
+              {canTailor && alreadyHeld.length > 0 && (
+                <Button type="button" size="sm" variant="outline" onClick={skipHeld}>
+                  Skip the {alreadyHeld.length} they already hold
+                </Button>
+              )}
+            </div>
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-[520px] text-sm">
+                <thead className="bg-muted/50 text-xs text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-medium">Fund</th>
+                    <th className="px-3 py-2 text-right font-medium">Model</th>
+                    <th className="px-3 py-2 text-right font-medium">Tailored</th>
+                    <th className="w-8" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l) => (
+                    <tr key={l.productId} className={cn('border-t', l.weight === 0 && 'text-muted-foreground')}>
+                      <td className="px-3 py-1.5">
+                        <span className={cn('block truncate', l.weight === 0 && 'line-through')}>{productName(l.productId)}</span>
+                        {l.reason && l.weight === 0 && <span className="text-xs">{l.reason}</span>}
+                        {heldFunds.has(l.productId) && l.weight > 0 && <span className="text-xs text-caution-1000">Already holds this</span>}
+                      </td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">{l.modelWeight ? `${l.modelWeight}%` : 'Added'}</td>
+                      <td className="px-3 py-1.5 text-right">
+                        <span className="inline-flex items-center gap-1">
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={100}
+                            value={l.weight}
+                            disabled={!canTailor}
+                            onChange={(e) => setWeight(l.productId, Number(e.target.value))}
+                            className="h-8 w-16 text-right tabular-nums"
+                            aria-label={`Weight for ${productName(l.productId)}`}
+                          />
+                          %
+                        </span>
+                      </td>
+                      <td className="pr-2">
+                        {canTailor && l.weight > 0 && (
+                          <Button type="button" size="icon-sm" variant="ghost" onClick={() => remove(l.productId)} aria-label={`Skip ${productName(l.productId)}`}>
+                            <X />
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t bg-muted/30">
+                    <td className="px-3 py-2">
+                      {canTailor && (
+                        <Select value="" onValueChange={add}>
+                          <SelectTrigger size="sm" className="w-56">
+                            <Plus />
+                            <SelectValue placeholder="Add a fund" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {FUND_POOL.filter((p) => !lines.some((l) => l.productId === p.id)).map((p) => (
+                              <SelectItem key={p.id} value={p.id}>
+                                {p.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </td>
+                    <td />
+                    <td className={cn('px-3 py-2 text-right font-medium tabular-nums', total !== 100 && 'text-destructive')}>{total}%</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            {total !== 100 && <p className="text-xs text-destructive">Weights add up to {total}%. They need to make 100%.</p>}
+            {bigShifts.length > 0 && (
+              <p className="flex items-start gap-1.5 text-xs text-caution-1000">
+                <TriangleAlert className="mt-px size-3.5 shrink-0" />
+                {bigShifts.map((l) => productName(l.productId)).join(', ')} moved more than {MAX_SHIFT} points from the model. Your team lead will see this.
+              </p>
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="tp-lump">Invest now</Label>
+              <Input id="tp-lump" type="number" inputMode="numeric" min={0} step={10000} value={lumpsum} onChange={(e) => setLumpsum(Math.max(0, Number(e.target.value)))} className="tabular-nums" />
+              <p className="text-xs text-muted-foreground">{formatINR(lumpsum)}</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="tp-sip">Monthly SIP</Label>
+              <Input id="tp-sip" type="number" inputMode="numeric" min={0} step={1000} value={sip} onChange={(e) => setSip(Math.max(0, Number(e.target.value)))} className="tabular-nums" />
+              <p className="text-xs text-muted-foreground">{formatINR(sip)} a month</p>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-[1fr_16rem]">
+            <div className="space-y-1.5">
+              <Label htmlFor="tp-note">Your note to {first}</Label>
+              <Textarea id="tp-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3 text-xs">
+              <p className="flex items-center gap-1.5 font-medium">
+                <Smartphone className="size-3.5" />
+                What {first} sees
+              </p>
+              <p className="mt-2 font-medium text-brand-800">Ready to review</p>
+              <p className="text-muted-foreground">Tailored by {profile.name}, your RM</p>
+              <p className="mt-2 font-medium">What’s different from your model plan</p>
+              {diffs.length ? (
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {diffs.map((d) => (
+                    <li key={d}>{d}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground">The model as is</p>
+              )}
+              <p className="mt-2 text-muted-foreground">
+                {formatCompactINR(lumpsum)} now · {formatCompactINR(sip)} a month. Nothing moves until they approve.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!valid || saving}>
+              {saving ? <Loader2 className="animate-spin" /> : <Send />}
+              Send to the app
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

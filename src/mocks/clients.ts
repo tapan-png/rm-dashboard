@@ -1,11 +1,12 @@
 /**
- * Fictional clients and leads in the RM's book. Names, numbers and emails are
- * made up; this demo is public on GitHub Pages.
- * AUM here is a placeholder until the Customers module adds holdings that sum to it.
+ * Fictional customers in the RM's book: invested clients, app users not yet
+ * invested, and leads. Names, numbers and emails are made up; this demo is
+ * public on GitHub Pages. AUM is assets with Billions; src/mocks/portfolio.ts
+ * splits it into holdings that add up to it exactly.
  */
-import type { Client, KycStatus, RiskProfile, Segment } from '@/types/client'
+import type { AssignedBy, Client, CustomerStage, KycStatus, LeadInfo, Relation, RiskProfile, Segment } from '@/types/client'
 
-type Row = [string, string, string, string, Segment, RiskProfile, number, KycStatus, boolean, string, 'client' | 'lead']
+type Row = [string, string, string, string, Segment, RiskProfile, number, KycStatus, boolean, string, CustomerStage]
 
 // id, name, mobile, city, segment, risk, aum (₹), kyc, accredited, last contact, stage
 const ROWS: Row[] = [
@@ -39,34 +40,117 @@ const ROWS: Row[] = [
   ['c-028', 'Kavya Srinivasan', '9840198028', 'Chennai', 'HNI', 'aggressive', 62400000, 'verified', false, '2026-12-05', 'client'],
   ['c-029', 'Yash Thakkar', '9824209129', 'Ahmedabad', 'HNI', 'aggressive', 49700000, 'verified', false, '2026-11-18', 'client'],
   ['c-030', 'Mehul Shah', '9825210230', 'Surat', 'UHNI', 'moderate', 158200000, 'verified', true, '2026-11-30', 'client'],
-  ['c-031', 'Ananya Ghosh', '9830221331', 'Kolkata', 'Emerging', 'aggressive', 0, 'pending', false, '2026-12-03', 'lead'],
-  ['c-032', 'Vikrant Saxena', '9810232432', 'Gurugram', 'HNI', 'moderate', 0, 'pending', false, '2026-12-05', 'lead'],
-  ['c-033', 'Radhika Pillai', '9847243533', 'Kochi', 'HNI', 'conservative', 0, 'pending', false, '2026-11-29', 'lead'],
-  ['c-034', 'Kunal Arora', '9815254634', 'Ludhiana', 'UHNI', 'aggressive', 0, 'pending', false, '2026-12-06', 'lead'],
+  // On the app but not invested through Billions yet
+  ['c-031', 'Ananya Ghosh', '9830221331', 'Kolkata', 'Emerging', 'aggressive', 0, 'verified', false, '', 'app'],
+  ['c-032', 'Vikrant Saxena', '9810232432', 'Gurugram', 'HNI', 'moderate', 0, 'verified', false, '', 'app'],
+  ['c-033', 'Radhika Pillai', '9847243533', 'Kochi', 'HNI', 'conservative', 0, 'pending', false, '2026-11-29', 'app'],
+  ['c-034', 'Kunal Arora', '9815254634', 'Ludhiana', 'UHNI', 'aggressive', 0, 'verified', true, '2026-12-06', 'app'],
+  ['c-041', 'Rajat Mehra', '9811341141', 'Delhi', 'UHNI', 'moderate', 0, 'verified', false, '', 'app'],
+  ['c-042', 'Sonal Agrawal', '9829352242', 'Jaipur', 'HNI', 'aggressive', 0, 'verified', false, '', 'app'],
+  ['c-043', 'Dev Malhotra', '9819363343', 'Mumbai', 'Emerging', 'aggressive', 0, 'pending', false, '', 'app'],
+  ['c-044', 'Fatima Sheikh', '9848374444', 'Hyderabad', 'HNI', 'moderate', 0, 'verified', false, '2026-11-20', 'app'],
+  // Leads the RM added; not on the app until they verify their mobile
   ['c-035', 'Neha Bansal', '9811265735', 'Delhi', 'HNI', 'moderate', 0, 'pending', false, '2026-11-27', 'lead'],
   ['c-036', 'Suresh Hegde', '9844276836', 'Bengaluru', 'HNI', 'conservative', 0, 'pending', false, '2026-12-02', 'lead'],
-  ['c-037', 'Tara Fernandes', '9822287937', 'Goa', 'Emerging', 'moderate', 0, 'pending', false, '2026-11-23', 'lead'],
+  ['c-037', 'Tara Fernandes', '9822287937', 'Goa', 'Emerging', 'moderate', 0, 'pending', false, '', 'lead'],
   ['c-038', 'Imran Qadri', '9849298038', 'Hyderabad', 'HNI', 'aggressive', 0, 'pending', false, '2026-12-04', 'lead'],
-  ['c-039', 'Pallavi Deshmukh', '9823309139', 'Nagpur', 'HNI', 'moderate', 0, 'pending', false, '2026-11-26', 'lead'],
+  ['c-039', 'Pallavi Deshmukh', '9823309139', 'Nagpur', 'HNI', 'moderate', 0, 'pending', false, '', 'lead'],
   ['c-040', 'Abhinav Tiwari', '9839310240', 'Varanasi', 'Emerging', 'aggressive', 0, 'pending', false, '2026-12-01', 'lead'],
+  ['c-053', 'Harini Raghavan', '9840385553', 'Chennai', 'UHNI', 'moderate', 0, 'pending', false, '2026-11-30', 'lead'],
+  ['c-054', 'Varun Khanna', '9810396654', 'Delhi', 'HNI', 'aggressive', 0, 'pending', false, '', 'lead'],
+  ['c-055', 'Meera Joshi', '9823407755', 'Pune', 'HNI', 'conservative', 0, 'pending', false, '2026-11-14', 'lead'],
+  // Family members of existing clients
+  ['c-045', 'Sunita Malhotra', '9820011245', 'Mumbai', 'HNI', 'moderate', 41500000, 'verified', false, '2026-11-18', 'client'],
+  ['c-046', 'Aarav Malhotra HUF', '9820011246', 'Mumbai', 'HNI', 'moderate', 26800000, 'verified', false, '2026-11-18', 'client'],
+  ['c-047', 'Vihaan Malhotra', '9820011247', 'Mumbai', 'Emerging', 'aggressive', 4200000, 'verified', false, '2026-11-18', 'client'],
+  ['c-048', 'Rhea Sethi', '9810055648', 'Delhi', 'HNI', 'aggressive', 38600000, 'verified', false, '2026-11-22', 'client'],
+  ['c-049', 'Lalitha Krishnan', '9844065749', 'Bengaluru', 'HNI', 'conservative', 22400000, 'verified', false, '2026-11-06', 'client'],
+  ['c-050', 'Mehul Shah HUF', '9825210250', 'Surat', 'HNI', 'moderate', 31700000, 'verified', false, '2026-11-30', 'client'],
+  ['c-051', 'Kinjal Shah', '9825210251', 'Surat', 'HNI', 'moderate', 0, 'verified', false, '', 'app'],
+  ['c-052', 'Raghav Iyer', '9840044552', 'Chennai', 'Emerging', 'aggressive', 0, 'verified', false, '', 'app'],
 ]
 
 const emailOf = (name: string) => name.toLowerCase().replace(/[^a-z ]/g, '').split(' ').join('.') + '@example.com'
 
-export const CLIENTS: Client[] = ROWS.map(([id, name, mobile, city, segment, riskProfile, aum, kyc, accredited, lastContact, stage]) => ({
-  id,
-  name,
-  mobile,
-  email: emailOf(name),
-  city,
-  segment,
-  riskProfile,
-  aum,
-  kyc,
-  accredited,
-  lastContact,
-  stage,
-}))
+/** Families, grouped as households. The first member listed is the head. */
+export const HOUSEHOLDS: { id: string; name: string; members: [string, Relation][] }[] = [
+  { id: 'h-malhotra', name: 'Malhotra family', members: [['c-001', 'self'], ['c-045', 'spouse'], ['c-046', 'huf'], ['c-047', 'child']] },
+  { id: 'h-sethi', name: 'Sethi family', members: [['c-005', 'self'], ['c-048', 'spouse']] },
+  { id: 'h-krishnan', name: 'Krishnan family', members: [['c-015', 'self'], ['c-049', 'parent']] },
+  { id: 'h-shah', name: 'Shah family', members: [['c-030', 'self'], ['c-050', 'huf'], ['c-051', 'spouse']] },
+  { id: 'h-iyer', name: 'Iyer family', members: [['c-004', 'self'], ['c-052', 'child']] },
+]
+
+/** Who referred whom (referred → referrer) */
+const REFERRED_BY: Record<string, string> = {
+  'c-009': 'c-003',
+  'c-019': 'c-006',
+  'c-028': 'c-015',
+  'c-034': 'c-011',
+  'c-035': 'c-021',
+  'c-036': 'c-015',
+  'c-038': 'c-019',
+  'c-053': 'c-028',
+  'c-054': 'c-005',
+}
+
+/** Pipeline details for leads. Dates are fixed around the demo's "today" of December 2026. */
+const LEADS: Record<string, LeadInfo & { approxNetWorth: number }> = {
+  'c-035': { stage: 'meeting', source: 'referral', createdAt: '2026-11-10', stageSince: '2026-11-27', nextAction: 'Walk through the moderate model portfolio', nextActionDate: '2026-12-11', inviteSentAt: '2026-11-10', approxNetWorth: 80000000 },
+  'c-036': { stage: 'contacted', source: 'referral', createdAt: '2026-11-24', stageSince: '2026-12-02', nextAction: 'Send the FD and bond ladder note', nextActionDate: '2026-12-10', inviteSentAt: '2026-11-24', approxNetWorth: 45000000 },
+  'c-037': { stage: 'new', source: 'event', createdAt: '2026-12-07', stageSince: '2026-12-07', nextAction: 'First call', nextActionDate: '2026-12-09', approxNetWorth: 12000000, notes: 'Met at the Goa investor evening.' },
+  'c-038': { stage: 'meeting', source: 'referral', createdAt: '2026-11-02', stageSince: '2026-12-04', nextAction: 'Meeting at the office about PMS', nextActionDate: '2026-12-12', inviteSentAt: '2026-12-04', approxNetWorth: 150000000 },
+  'c-039': { stage: 'new', source: 'inbound', createdAt: '2026-12-05', stageSince: '2026-12-05', nextAction: 'First call', nextActionDate: '2026-12-08', approxNetWorth: 30000000, notes: 'Asked about SIFs on the website.' },
+  'c-040': { stage: 'contacted', source: 'network', createdAt: '2026-11-20', stageSince: '2026-12-01', nextAction: 'Follow up on app sign-up', nextActionDate: '2026-12-09', inviteSentAt: '2026-12-01', approxNetWorth: 9000000 },
+  'c-053': { stage: 'contacted', source: 'referral', createdAt: '2026-11-25', stageSince: '2026-11-30', nextAction: 'Share private credit fund deck', nextActionDate: '2026-12-14', inviteSentAt: '2026-11-25', approxNetWorth: 350000000 },
+  'c-054': { stage: 'new', source: 'referral', createdAt: '2026-12-08', stageSince: '2026-12-08', nextAction: 'First call', nextActionDate: '2026-12-10', approxNetWorth: 60000000 },
+  'c-055': { stage: 'lost', source: 'network', createdAt: '2026-10-12', stageSince: '2026-11-14', inviteSentAt: '2026-10-20', lostReason: 'Staying with their bank’s wealth desk', approxNetWorth: 25000000 },
+}
+
+/** App users assigned recently: when and how */
+const ASSIGNED: Record<string, [string, AssignedBy, string]> = {
+  // id: [assigned on, by, joined the app on]
+  'c-031': ['2026-12-07', 'auto', '2026-12-06'],
+  'c-032': ['2026-12-08', 'admin', '2026-11-30'],
+  'c-033': ['2026-11-21', 'auto', '2026-11-20'],
+  'c-034': ['2026-11-12', 'self', '2026-11-12'],
+  'c-041': ['2026-12-08', 'admin', '2026-10-02'],
+  'c-042': ['2026-12-05', 'auto', '2026-12-04'],
+  'c-043': ['2026-12-03', 'auto', '2026-12-02'],
+  'c-044': ['2026-11-14', 'auto', '2026-11-13'],
+  'c-051': ['2026-11-30', 'admin', '2026-11-28'],
+  'c-052': ['2026-12-01', 'admin', '2026-11-29'],
+}
+
+const householdOf = new Map(HOUSEHOLDS.flatMap((h) => h.members.map(([id, relation]) => [id, { householdId: h.id, relation }] as const)))
+
+export const CLIENTS: Client[] = ROWS.map(([id, name, mobile, city, segment, riskProfile, aum, kyc, accredited, lastContact, stage], i) => {
+  const lead = LEADS[id]
+  const assigned = ASSIGNED[id]
+  // Invested clients joined over the last few years; the RM inherited most of them
+  const joinedAt = assigned?.[2] ?? `${2021 + (i % 5)}-${String(1 + ((i * 5) % 12)).padStart(2, '0')}-${String(1 + ((i * 7) % 27)).padStart(2, '0')}`
+  return {
+    id,
+    name,
+    mobile,
+    email: emailOf(name),
+    city,
+    segment,
+    riskProfile,
+    aum,
+    kyc,
+    accredited,
+    lastContact: lastContact || undefined,
+    stage,
+    assignedAt: lead ? lead.createdAt : (assigned?.[0] ?? (joinedAt < '2023-04-12' ? '2023-04-12' : joinedAt)),
+    assignedBy: lead ? 'self' : (assigned?.[1] ?? (i % 3 === 0 ? 'admin' : 'auto')),
+    joinedAt: stage === 'lead' ? undefined : joinedAt,
+    referredBy: REFERRED_BY[id],
+    approxNetWorth: lead?.approxNetWorth,
+    ...householdOf.get(id),
+    lead: lead ? (({ approxNetWorth: _nw, ...info }) => info)(lead) : undefined,
+  }
+})
 
 /** Where Mumbai clients live, for travel time to in-person meetings. Out-of-town clients meet at the office. */
 export const HOME_AREA: Record<string, string> = {

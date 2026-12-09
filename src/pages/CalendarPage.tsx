@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { customerById } from '@/api/customerStore'
 import { addDays, addHours, eachDayOfInterval, format, isValid, max, parseISO, setHours, setMinutes, startOfDay, startOfHour } from 'date-fns'
 import { ChevronLeft, ChevronRight, Keyboard, Plus } from 'lucide-react'
 import { getEvents } from '@/api/calendar'
@@ -49,7 +50,18 @@ export function CalendarPage() {
   const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
   const [shown, setShown] = useState<Record<CalendarLayer, boolean>>({ client: true, office: true, 'client-dates': true, market: true })
-  const [draft, setDraft] = useState<EventDraft | null>(null)
+  // Linked from a client's 360 view: open New meeting with the client filled in
+  const [draft, setDraft] = useState<EventDraft | null>(() => {
+    const client = params.get('with') ? customerById(params.get('with')!) : undefined
+    return client ? { client, title: params.get('title') ?? 'Catch-up call', start: startOfHour(addHours(new Date(), 2)) } : null
+  })
+  useEffect(() => {
+    if (!params.get('with')) return
+    const next = new URLSearchParams(params)
+    next.delete('with')
+    next.delete('title')
+    setParams(next, { replace: true })
+  }, [params, setParams])
   const [opened, setOpened] = useState<CalendarEvent | null>(null)
 
   const { from, to } = rangeFor(view, cursor)

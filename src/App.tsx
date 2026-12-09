@@ -18,6 +18,10 @@ const CalculatorPage = lazy(() => import('@/pages/CalculatorPage').then((m) => (
 const ComparePage = lazy(() => import('@/pages/ComparePage').then((m) => ({ default: m.ComparePage })))
 const BulkOrdersPage = lazy(() => import('@/pages/BulkOrdersPage').then((m) => ({ default: m.BulkOrdersPage })))
 const OrderBookPage = lazy(() => import('@/pages/OrderBookPage').then((m) => ({ default: m.OrderBookPage })))
+const ClientsPage = lazy(() => import('@/pages/ClientsPage').then((m) => ({ default: m.ClientsPage })))
+const LeadsPage = lazy(() => import('@/pages/LeadsPage').then((m) => ({ default: m.LeadsPage })))
+const HouseholdsPage = lazy(() => import('@/pages/HouseholdsPage').then((m) => ({ default: m.HouseholdsPage })))
+const Client360Page = lazy(() => import('@/pages/Client360Page').then((m) => ({ default: m.Client360Page })))
 const SipsPage = lazy(() => import('@/pages/SipsPage').then((m) => ({ default: m.SipsPage })))
 
 function PageSkeleton() {
@@ -55,6 +59,21 @@ const BUILT_PAGES: Record<string, ReactNode> = {
       <SipsPage />
     </Suspense>
   ),
+  clients: (
+    <Suspense fallback={<PageSkeleton />}>
+      <ClientsPage />
+    </Suspense>
+  ),
+  leads: (
+    <Suspense fallback={<PageSkeleton />}>
+      <LeadsPage />
+    </Suspense>
+  ),
+  households: (
+    <Suspense fallback={<PageSkeleton />}>
+      <HouseholdsPage />
+    </Suspense>
+  ),
   compare: (
     <Suspense fallback={<PageSkeleton />}>
       <ComparePage />
@@ -88,6 +107,14 @@ export default function App() {
             element={
               <Suspense fallback={<PageSkeleton />}>
                 <CalculatorPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/customers/clients/:clientId"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <Client360Page />
               </Suspense>
             }
           />

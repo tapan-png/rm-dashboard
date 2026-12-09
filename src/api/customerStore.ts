@@ -1,0 +1,65 @@
+/**
+ * The customer list with the RM's changes applied (leads added, lead stages,
+ * contact). Kept light so any page can look a customer up without loading
+ * portfolios; the rest of the customers API is in customers.ts.
+ */
+import { CLIENTS } from '@/mocks/clients'
+import type { Client, LeadInfo } from '@/types/client'
+
+export const KEYS = {
+  leads: 'rm-dashboard:leads',
+  changes: 'rm-dashboard:customer-changes',
+  notes: 'rm-dashboard:notes',
+  nudges: 'rm-dashboard:nudges',
+  proposals: 'rm-dashboard:proposals',
+}
+
+export function read<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+export function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Storage unavailable: changes last until refresh
+  }
+  listeners.forEach((l) => l())
+}
+
+/* Components that show customers re-render when something changes */
+const listeners = new Set<() => void>()
+export function subscribeCustomers(l: () => void) {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+
+/* ---------- Customers ---------- */
+
+export type Change = Partial<Omit<Client, 'lead'>> & { lead?: Partial<LeadInfo> }
+
+/** Every customer with the RM's changes applied. Synchronous, for lookups. */
+export function allCustomers(): Client[] {
+  const changes = read<Record<string, Change>>(KEYS.changes, {})
+  return [...CLIENTS, ...read<Client[]>(KEYS.leads, [])].map((c) => {
+    const ch = changes[c.id]
+    if (!ch) return c
+    return { ...c, ...ch, lead: c.lead || ch.lead ? ({ ...c.lead, ...ch.lead } as LeadInfo) : undefined }
+  })
+}
+
+export const customerById = (id: string) => allCustomers().find((c) => c.id === id)
+
+
+export function change(id: string, ch: Change) {
+  const all = read<Record<string, Change>>(KEYS.changes, {})
+  const prev = all[id] ?? {}
+  all[id] = { ...prev, ...ch, lead: ch.lead || prev.lead ? { ...prev.lead, ...ch.lead } : undefined }
+  write(KEYS.changes, all)
+}

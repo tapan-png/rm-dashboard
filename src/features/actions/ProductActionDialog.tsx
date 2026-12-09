@@ -23,29 +23,39 @@ export function ProductActionDialog({
   product,
   action,
   trigger,
+  client,
+  open: openProp,
+  onOpenChange,
 }: {
   product: Product
   action: ProductAction
-  trigger: ReactNode
+  trigger?: ReactNode
+  /** Start with this client chosen, e.g. from their 360 view */
+  client?: Client
+  /** Controlled, when opened from a menu rather than a trigger */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
+  const setOpen = onOpenChange ?? setOpenState
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      {open && <ActionBody product={product} action={action} onDone={() => setOpen(false)} />}
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+      {open && <ActionBody product={product} action={action} initialClient={client} onDone={() => setOpen(false)} />}
     </Dialog>
   )
 }
 
-function ActionBody({ product, action, onDone }: { product: Product; action: ProductAction; onDone: () => void }) {
+function ActionBody({ product, action, initialClient, onDone }: { product: Product; action: ProductAction; initialClient?: Client; onDone: () => void }) {
   const { profile } = useAuth()
   const navigate = useNavigate()
-  const [client, setClient] = useState<Client | null>(null)
+  const [client, setClient] = useState<Client | null>(initialClient ?? null)
   const sipAllowed = product.type === 'mf'
   const alt = product.type === 'pms' || product.type === 'private' || product.type === 'cat3'
   const [mode, setMode] = useState<'lumpsum' | 'sip'>('lumpsum')
   const [amount, setAmount] = useState(0)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(initialClient ? `Hi ${initialClient.name.split(' ')[0]}, as discussed, ${product.name} fits what we spoke about. Take a look in the app.` : '')
   const [saving, setSaving] = useState(false)
 
   const pickClient = (c: Client) => {

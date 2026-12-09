@@ -1,8 +1,7 @@
 /**
- * Mutual fund and SIF units each client holds through Billions, used to find
- * holders for switches and to pre-fill switch amounts. A stand-in until the
- * Customers module adds full holdings (which will also cover equity, FDs and
- * the rest, and sum to each client's AUM).
+ * The mutual funds each client holds through Billions (about 35% of their AUM).
+ * src/mocks/portfolio.ts builds full holdings from these plus the client's other
+ * Billions products, adding up exactly to their AUM.
  */
 import { CLIENTS } from '@/mocks/clients'
 import { PRODUCTS, seeded } from '@/mocks/products'

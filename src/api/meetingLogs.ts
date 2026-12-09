@@ -73,13 +73,13 @@ export async function saveMeetingLog(input: LogInput): Promise<MeetingLog> {
   return log
 }
 
-/** The later of the fixture's last contact and the last logged meeting that took place. */
-export function lastContactOf(client: Client, logs: Logs = cache): Date {
-  let last = parseISO(client.lastContact)
+/** The later of the fixture's last contact and the last logged meeting that took place; null if never contacted. */
+export function lastContactOf(client: Client, logs: Logs = cache): Date | null {
+  let last: Date | null = client.lastContact ? parseISO(client.lastContact) : null
   for (const l of Object.values(logs)) {
     if (l.clientId === client.id && l.outcome !== 'no-show') {
       const met = parseISO(l.metAt)
-      if (met > last) last = met
+      if (!last || met > last) last = met
     }
   }
   return last

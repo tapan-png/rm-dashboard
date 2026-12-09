@@ -12,7 +12,7 @@ export function BulkOrdersPage() {
         description="Send one fund to many clients at once: a lump sum, a new SIP, a switch, or an interest check for PMS and AIFs. Each client approves in their app."
       />
       <div className="grid items-start gap-6 xl:grid-cols-[1fr_20rem]">
-        <BulkOrderForm initialProductId={params.get('product') ?? undefined} />
+        <BulkOrderForm initialProductId={params.get('product') ?? undefined} initialClientIds={params.get('clients')?.split(',').filter(Boolean)} />
         <RecentBulkOrders />
       </div>
     </div>

@@ -491,12 +491,12 @@
 \clvertalc \clshdrawnil \clwWidth9400\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx8640
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 
-\f3\fs26 \cf0 /customers/all
+\f3\fs26 \cf0 /customers/clients
 \f1\fs24 \cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Customers \uc0\u8250  All Customers\cell 
+\cf0 Customers \uc0\u8250  Clients\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Every client and lead in one list; search, filter by type, segment and risk profile\cell \row
+\cf0 Everyone assigned to the RM on the app (invested clients and app users not yet invested): AUM with Billions, external assets, share of wallet, 1M change, XIRR, last contact, products held and flags; ready-made views (new to you, showing interest, at risk, overdue, idle cash, not tracking); a products-held matrix; select several for a bulk order or export\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -504,12 +504,12 @@
 \clvertalc \clshdrawnil \clwWidth9400\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx8640
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 
-\f3\fs26 \cf0 /customers/clients
+\f3\fs26 \cf0 /customers/clients/:clientId
 \f1\fs24 \cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Customers \uc0\u8250  Clients\cell 
+\cf0 Customers \uc0\u8250  Clients \uc0\u8250  Client 360\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Invested customers: name, AUM, 1Y return, risk profile, last contact, KYC status; opens the client 360 view (portfolio, SIPs, goals, activity, notes)\cell \row
+\cf0 Header with call, WhatsApp, schedule and invest; tabs: Overview (to act on, suggest next, value trend), Portfolio (all / Billions / external assets, with Track all assets via AA and MF Central, and individual assets added by hand), Products (Billions products held, eligible or not, and tailored model-portfolio proposals), Analysis, SIPs & orders, Goals, Activity (app activity, meetings, notes), Profile\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -522,7 +522,20 @@
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 \cf0 Customers \uc0\u8250  Leads\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Pipeline by stage, source, expected ticket size and next action; start onboarding to convert a lead\cell \row
+\cf0 Leads the RM adds (name, mobile, email, approx. net worth, referred by an existing customer). Board: New, Contacted, Meeting set, Joined the app; Lost. A lead joins the app when they verify their mobile and stays assigned to the RM\cell \row
+
+\itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
+\clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
+\clvertalc \clshdrawnil \clwWidth2600\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx5760
+\clvertalc \clshdrawnil \clwWidth9400\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx8640
+\pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
+
+\f3\fs26 \cf0 /customers/households
+\f1\fs24 \cell 
+\pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
+\cf0 Customers \uc0\u8250  Households\cell 
+\pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
+\cf0 Families grouped together (head, spouse, HUF, minors), with family totals with Billions and tracked elsewhere\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -708,6 +721,10 @@
 \outl0\strokewidth0 \strokec2 Create a bulk order (product, clients, amounts, review), send it, and see every client's order waiting for approval in the order book, filtered to that bulk order, after a refresh.\
 \ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	5	}\expnd0\expndtw0\kerning0
 \outl0\strokewidth0 \strokec2 Invest for one client from Compare and find the order in the order book; remind or cancel it there.\
+\ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	6	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Add a lead with a referrer, see it on the Leads board after a refresh; when it verifies its mobile (demo button) it opens as an app customer in Clients.\
+\ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	7	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Tailor a model portfolio on Client 360 \uc0\u8250  Products and send it; it shows as Sent there and in Activity after a refresh, and replaces any proposal still waiting.\
 \pard\pardeftab720\sa240\partightenfactor0
 \cf0 Add each module's flows here as it is designed.\
 \pard\pardeftab720\sa298\partightenfactor0
