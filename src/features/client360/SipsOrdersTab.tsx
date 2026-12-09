@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
+import { Plus } from 'lucide-react'
 import { getBatches, getOrders, getSips, lastDebit, nextDebit, productById } from '@/api/orders'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -57,6 +58,8 @@ export function SipsOrdersTab({ client, now }: ClientCtx) {
     )
   if (!data) return <Skeleton className="h-80" />
 
+  // New SIPs are placed from Bulk orders, with this client already chosen
+  const newSip = `/orders/bulk?clients=${client.id}&type=sip`
   const monthly = data.sips.filter((r) => r.sip.status === 'active').reduce((s, r) => s + r.sip.amount, 0)
 
   return (
@@ -65,13 +68,29 @@ export function SipsOrdersTab({ client, now }: ClientCtx) {
         title="SIPs"
         description={data.sips.length ? `${formatCompactINR(monthly)} a month across ${data.sips.filter((r) => r.sip.status === 'active').length} active SIPs` : undefined}
         action={
-          <Button asChild variant="link" size="sm" className="h-auto p-0">
-            <Link to="/orders/sips">All SIPs</Link>
-          </Button>
+          <span className="flex items-center gap-3">
+            <Button asChild variant="link" size="sm" className="h-auto p-0">
+              <Link to="/orders/sips">All SIPs</Link>
+            </Button>
+            <Button asChild size="sm" disabled={client.kyc === 'pending'}>
+              <Link to={newSip}>
+                <Plus />
+                New SIP
+              </Link>
+            </Button>
+          </span>
         }
       >
         {data.sips.length === 0 ? (
-          <Empty>No SIPs through Billions.</Empty>
+          <div className="space-y-3 rounded-lg bg-muted/50 px-3 py-6 text-center">
+            <p className="text-sm text-muted-foreground">No SIPs through Billions.</p>
+            <Button asChild size="sm" variant="outline">
+              <Link to={newSip}>
+                <Plus />
+                Start a SIP
+              </Link>
+            </Button>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-sm">

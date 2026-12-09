@@ -127,7 +127,7 @@ export function Client360() {
           <div>
             <TabsList variant="line" className="h-auto w-full flex-wrap justify-start border-b">
               {TABS.map((t) => (
-                <TabsTrigger key={t.id} value={t.id} className="px-3">
+                <TabsTrigger key={t.id} value={t.id} className="flex-none px-3">
                   {t.label}
                 </TabsTrigger>
               ))}

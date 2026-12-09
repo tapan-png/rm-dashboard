@@ -45,12 +45,22 @@ const product = (id: string) => PRODUCTS.find((p) => p.id === id)
  * One product to many clients. Four steps: product and order type, clients,
  * amounts, then a review that runs each client's checks before sending.
  */
-export function BulkOrderForm({ initialProductId, initialClientIds = [] }: { initialProductId?: string; initialClientIds?: string[] }) {
+export function BulkOrderForm({
+  initialProductId,
+  initialClientIds = [],
+  initialType,
+}: {
+  initialProductId?: string
+  initialClientIds?: string[]
+  /** Order type to start on once a product that allows it is picked, e.g. "sip" from a client's SIPs */
+  initialType?: string
+}) {
+  const preferred = (p: Product): BulkType => (typesFor(p) as string[]).includes(initialType ?? '') ? (initialType as BulkType) : typesFor(p)[0]
   const navigate = useNavigate()
   const start = initialProductId && product(initialProductId) ? initialProductId : ''
   const [step, setStep] = useState(0)
   const [productId, setProductId] = useState(start)
-  const [type, setType] = useState<BulkType>(start ? typesFor(product(start)!)[0] : 'lumpsum')
+  const [type, setType] = useState<BulkType>(start ? preferred(product(start)!) : 'lumpsum')
   const [toProductId, setToProductId] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialClientIds))
   const [mode, setMode] = useState<AmountMode>('same')
@@ -69,16 +79,18 @@ export function BulkOrderForm({ initialProductId, initialClientIds = [] }: { ini
   const pickProduct = (id: string) => {
     const next = product(id)!
     setProductId(id)
-    setType(typesFor(next)[0])
+    setType(preferred(next))
     setToProductId('')
-    setSelected(new Set())
+    // Clients chosen before arriving here (from a client's page or the Clients list) stay chosen
+    setSelected(new Set(initialClientIds))
     setOverrides({})
     setMode('same')
     setSame(next.type === 'mf' ? 0 : next.minInvestment)
   }
   const pickType = (t: BulkType) => {
     setType(t)
-    setSelected(new Set())
+    // Clients chosen before arriving here (from a client's page or the Clients list) stay chosen
+    setSelected(new Set(initialClientIds))
     setOverrides({})
     setMode(FROM_HOLDING.includes(t) ? 'holding' : 'same')
     setPct(t === 'switch' ? 100 : t === 'stp' || t === 'swp' ? 5 : 2)
