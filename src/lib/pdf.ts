@@ -60,16 +60,22 @@ export function buildPdf(lines: PdfLine[]): Blob {
   }
   flush()
 
+  return assemble(pages)
+}
+
+function assemble(pages: string[]): Blob {
   // Objects: 1 catalog, 2 pages, 3 regular font, 4 bold font, then a page + content pair per page
   const objs: string[] = []
-  const kids = pages.map((_, i) => `${5 + i * 2} 0 R`).join(' ')
+  const kids = pages.map((_, i) => `${7 + i * 2} 0 R`).join(' ')
   objs[1] = '<< /Type /Catalog /Pages 2 0 R >>'
   objs[2] = `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`
   objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'
   objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
+  objs[5] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>'
+  objs[6] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>'
   pages.forEach((content, i) => {
-    const pageId = 5 + i * 2
-    objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageId + 1} 0 R >>`
+    const pageId = 7 + i * 2
+    objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents ${pageId + 1} 0 R >>`
     objs[pageId + 1] = `<< /Length ${content.length} >>\nstream\n${content}\nendstream`
   })
 
@@ -93,4 +99,59 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.download = filename
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/**
+ * Draw a page by coordinates (points, origin at the top-left of an A4 page):
+ * text, lines and boxes. For forms that need a fixed layout.
+ */
+export class PdfCanvas {
+  private pages: string[][] = [[]]
+  private get ops() {
+    return this.pages[this.pages.length - 1]
+  }
+  readonly width = PAGE_W
+  readonly height = PAGE_H
+
+  newPage() {
+    this.pages.push([])
+  }
+
+  text(x: number, y: number, s: string, opts: { size?: number; bold?: boolean; italic?: boolean; align?: 'left' | 'right' | 'center' } = {}) {
+    const size = opts.size ?? 9
+    const t = clean(s)
+    const w = widthOf(s, size)
+    const left = opts.align === 'right' ? x - w : opts.align === 'center' ? x - w / 2 : x
+    const font = opts.bold && opts.italic ? 'F4' : opts.bold ? 'F2' : opts.italic ? 'F3' : 'F1'
+    this.ops.push(`BT /${font} ${size} Tf ${left.toFixed(1)} ${(PAGE_H - y).toFixed(1)} Td (${t}) Tj ET`)
+  }
+
+  /** Text wrapped to a width; returns the y below the last line */
+  para(x: number, y: number, s: string, width: number, opts: { size?: number; bold?: boolean; italic?: boolean; leading?: number } = {}) {
+    const size = opts.size ?? 9
+    const lead = opts.leading ?? size * 1.35
+    let line = ''
+    for (const word of s.split(' ')) {
+      const next = line ? `${line} ${word}` : word
+      if (widthOf(next, size) > width && line) {
+        this.text(x, y, line, opts)
+        y += lead
+        line = word
+      } else line = next
+    }
+    if (line) this.text(x, y, line, opts)
+    return y + lead
+  }
+
+  line(x1: number, y1: number, x2: number, y2: number, width = 0.6) {
+    this.ops.push(`${width} w ${x1} ${PAGE_H - y1} m ${x2} ${PAGE_H - y2} l S`)
+  }
+
+  rect(x: number, y: number, w: number, h: number, width = 0.6) {
+    this.ops.push(`${width} w ${x} ${PAGE_H - y - h} ${w} ${h} re S`)
+  }
+
+  toBlob(): Blob {
+    return assemble(this.pages.map((p) => p.join('\n')))
+  }
 }

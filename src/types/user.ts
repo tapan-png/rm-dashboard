@@ -11,6 +11,8 @@ export interface RmProfile {
   employeeId: string
   /** AMFI registration number, shown on anything shared with clients */
   arn: string
+  /** Employee Unique Identification Number, from AMFI; goes on every form the RM sends */
+  euin?: string
   branch: string
   reportingManager: string
   joinedOn: string

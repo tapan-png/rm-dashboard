@@ -10,6 +10,8 @@ export const BILLIONS_DISTRIBUTOR = {
   /** The RM's EUIN goes on each form; this is the firm's fallback */
   euin: 'E299881',
   address: '12th Floor, One Lodha Place, Lower Parel, Mumbai 400013',
+  /** "Place" on forms the firm signs */
+  city: 'Mumbai',
   email: 'operations@billions.example',
 }
 

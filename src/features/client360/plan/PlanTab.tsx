@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/hooks/useAuth'
 import { formatCompactINR, formatINR } from '@/lib/format'
-import { buildPdf, downloadBlob } from '@/lib/pdf'
+import { downloadBlob } from '@/lib/pdf'
 import { cn } from '@/lib/utils'
 import { regularElsewhere } from '@/features/customers/insights'
 import { amcOf, BILLIONS_DISTRIBUTOR } from '@/mocks/arnConfig'
@@ -22,7 +22,7 @@ import { goalProgress } from '../goalMath'
 import { RISK_LEVELS, RISK_VALID_YEARS } from '../risk'
 import { RiskFlow } from '../RiskFlow'
 import { TailorDialog } from '../TailorDialog'
-import { arnFormLines } from './arnForm'
+import { arnFormPdf } from './arnForm'
 
 const ARN_STEPS: { id: ArnStatus; label: string }[] = [
   { id: 'not-started', label: 'Form ready' },
@@ -98,13 +98,16 @@ export function PlanTab(ctx: ClientCtx) {
   )
 }
 
+/** One form per fund house and old distributor: the form carries a single old ARN */
 function groupByAmc(funds: PortfolioHolding[]) {
-  const map = new Map<string, { key: string; amc: string; rta: 'CAMS' | 'KFintech'; funds: PortfolioHolding[] }>()
+  const map = new Map<string, { key: string; amc: string; amcShort: string; rta: 'CAMS' | 'KFintech'; oldArn: { arn: string; name: string }; funds: PortfolioHolding[] }>()
   for (const f of funds) {
     const a = amcOf(f.institution)
-    const g = map.get(a.key) ?? { ...a, funds: [] }
+    const old = f.distributor ?? { arn: '', name: '' }
+    const key = `${a.key}|${old.arn}`
+    const g = map.get(key) ?? { key, amc: a.amc, amcShort: a.amc.replace(/ Mutual Fund$/, ''), rta: a.rta, oldArn: old, funds: [] }
     g.funds.push(f)
-    map.set(a.key, g)
+    map.set(key, g)
   }
   return [...map.values()]
 }
@@ -112,14 +115,14 @@ function groupByAmc(funds: PortfolioHolding[]) {
 function ArnStep({ ctx, groups, statuses, onChange }: { ctx: ClientCtx; groups: ReturnType<typeof groupByAmc>; statuses: Record<string, ArnStatus>; onChange: () => void }) {
   const { client } = ctx
   const { profile: rm } = useAuth()
-  const pan = profileOf(client).pan
   const [busy, setBusy] = useState<string | null>(null)
   if (!groups.length)
     return <p className="text-sm text-muted-foreground">No regular-plan funds with other distributors. Nothing to move.</p>
 
   const total = groups.reduce((s, g) => s + g.funds.reduce((x, f) => x + f.value, 0), 0)
-  const euin = `E${rm.arn.replace(/\D/g, '')}`
-  const form = (g: (typeof groups)[number]) => buildPdf(arnFormLines({ client, pan, amc: g.amc, rta: g.rta, funds: g.funds, euin }))
+  const euin = rm.euin ?? BILLIONS_DISTRIBUTOR.euin
+  const form = (g: (typeof groups)[number]) =>
+    arnFormPdf({ client, amcShort: g.amcShort, rta: g.rta, funds: g.funds, oldArn: g.oldArn, rm: { name: rm.name, designation: rm.designation, employeeId: rm.employeeId, euin } })
   const set = async (key: string, status: ArnStatus, msg: string) => {
     setBusy(key)
     await savePlan(client.id, { arn: { [key]: status } })
@@ -131,7 +134,7 @@ function ArnStep({ ctx, groups, statuses, onChange }: { ctx: ClientCtx; groups: 
   return (
     <div className="space-y-3">
       <p className="text-sm">
-        {formatCompactINR(total)} in regular plans with other distributors. One change-of-distributor form per fund house, prefilled with their folios and Billions’ details ({BILLIONS_DISTRIBUTOR.arn}, EUIN {euin}).
+        {formatCompactINR(total)} in regular plans with other distributors. One change-of-distributor form (the registrar’s Annexure-A) per fund house and old distributor, prefilled with their folios, the old ARN and Billions’ details ({BILLIONS_DISTRIBUTOR.arn}, your EUIN {euin}). They only need to sign.
       </p>
       <ul className="space-y-2">
         {groups.map((g) => {
@@ -142,9 +145,12 @@ function ArnStep({ ctx, groups, statuses, onChange }: { ctx: ClientCtx; groups: 
               <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1">
                   <span className="font-medium">{g.amc}</span>
-                  <span className="text-xs text-muted-foreground"> · via {g.rta} · {g.funds.length} {g.funds.length === 1 ? 'folio' : 'folios'}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {' '}
+                    · via {g.rta} · {g.funds.length} {g.funds.length === 1 ? 'scheme' : 'schemes'} · from {g.oldArn.name} ({g.oldArn.arn})
+                  </span>
                 </span>
-                <Button size="sm" variant="outline" onClick={() => downloadBlob(form(g), `ARN change ${g.amc} ${client.name}.pdf`)}>
+                <Button size="sm" variant="outline" onClick={() => downloadBlob(form(g), `Change of MFD ${g.amc} ${client.name}.pdf`)}>
                   <Download />
                   Form
                 </Button>
@@ -165,7 +171,7 @@ function ArnStep({ ctx, groups, statuses, onChange }: { ctx: ClientCtx; groups: 
                 {g.funds.map((f) => (
                   <li key={f.id} className="flex justify-between gap-3">
                     <span className="truncate">
-                      {f.account} · {f.name} · now {f.distributor?.name} ({f.distributor?.arn})
+                      {f.account} · {f.name}
                     </span>
                     <span className="tabular-nums">{formatINR(f.value)}</span>
                   </li>
