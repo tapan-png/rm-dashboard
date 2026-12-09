@@ -12,7 +12,7 @@ import {
   useTable,
 } from '@tanstack/react-table'
 import { formatDistanceToNowStrict } from 'date-fns'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, Layers, Search, Sparkles, Table2, UsersRound, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Layers, Search, Sparkles, Table2, UsersRound, X } from 'lucide-react'
 import { householdOf } from '@/api/customers'
 import { KpiCard } from '@/components/shared/KpiCard'
 import { Button } from '@/components/ui/button'
@@ -403,9 +403,10 @@ export function ClientsList() {
         <ProductMatrix rows={rows.map((r) => r.s)} />
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border">
+          {/* The table scrolls inside its own box so the header row stays in view under the filters */}
+          <div className="max-h-[calc(100svh-14rem)] overflow-auto rounded-lg border [&>[data-slot=table-container]]:overflow-visible">
             <Table>
-              <TableHeader>
+              <TableHeader className="sticky top-0 z-10 bg-card shadow-[0_1px_0_var(--border)]">
                 {table.getHeaderGroups().map((hg) => (
                   <TableRow key={hg.id}>
                     {hg.headers.map((h) => {
@@ -416,7 +417,7 @@ export function ClientsList() {
                           {h.column.getCanSort() ? (
                             <button type="button" onClick={h.column.getToggleSortingHandler()} className={cn('inline-flex items-center gap-1 hover:text-foreground', right && 'flex-row-reverse')}>
                               <table.FlexRender header={h} />
-                              {sorted === 'asc' ? <ArrowUp className="size-3" /> : sorted === 'desc' ? <ArrowDown className="size-3" /> : null}
+                              {sorted === 'asc' ? <ArrowUp className="size-3" /> : sorted === 'desc' ? <ArrowDown className="size-3" /> : <ArrowUpDown className="size-3 opacity-40" />}
                             </button>
                           ) : (
                             <table.FlexRender header={h} />
