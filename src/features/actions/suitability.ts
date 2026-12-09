@@ -50,7 +50,7 @@ export function checkClient(
   client: Client,
   product: Product,
   amount: number,
-  type: 'lumpsum' | 'sip' | 'switch' | 'interest',
+  type: 'lumpsum' | 'sip' | 'stp' | 'swp' | 'switch' | 'interest',
   holding: number,
   /** Switches: the fund the money moves into */
   switchTo?: Product,
@@ -68,9 +68,12 @@ export function checkClient(
   }
   if (type === 'lumpsum' && amount < product.minInvestment) block.push(`Below the ${formatCompactINR(product.minInvestment)} minimum`)
   if (type === 'sip' && amount < (product.minSip ?? 500)) block.push(`Below the ${formatCompactINR(product.minSip ?? 500)} minimum SIP`)
-  if (type === 'switch') {
+  if (type === 'switch' || type === 'stp' || type === 'swp') {
     if (holding <= 0) block.push('Doesn’t hold this fund')
-    else if (amount > holding) block.push(`More than they hold (${formatCompactINR(holding)})`)
+    else if (type === 'switch' && amount > holding) block.push(`More than they hold (${formatCompactINR(holding)})`)
+    // Monthly transfers and withdrawals should last at least six months
+    else if (type !== 'switch' && amount * 6 > holding) block.push(`Holding (${formatCompactINR(holding)}) lasts under six months at this amount`)
+    if (type !== 'switch' && amount < 1000) block.push('Below the ₹1,000 monthly minimum')
   }
   if (type === 'interest') {
     const aif = product.type === 'private' || product.type === 'cat3'
@@ -81,8 +84,8 @@ export function checkClient(
 
   if (riskMismatch) warn.push(`${RISK_LABEL[target.risk]} risk; their profile is ${RISK_PROFILE_LABEL[client.riskProfile].toLowerCase()}`)
   if (type !== 'interest' && client.kyc === 'expiring') warn.push('KYC expires soon')
-  if (type !== 'switch' && type !== 'interest' && holding > 0) warn.push(`Already holds ${formatCompactINR(holding)}`)
-  if (client.aum > 0 && type !== 'switch' && amount * (type === 'sip' ? 12 : 1) > client.aum * 0.2)
+  if ((type === 'lumpsum' || type === 'sip') && holding > 0) warn.push(`Already holds ${formatCompactINR(holding)}`)
+  if (client.aum > 0 && (type === 'lumpsum' || type === 'sip' || type === 'interest') && amount * (type === 'sip' ? 12 : 1) > client.aum * 0.2)
     warn.push(`Large: ${Math.round(((amount * (type === 'sip' ? 12 : 1)) / client.aum) * 100)}% of their assets with Billions`)
   return { block, warn, riskMismatch }
 }

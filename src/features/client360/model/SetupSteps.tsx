@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { addYears, format, isBefore, parseISO } from 'date-fns'
 import { Check, Download, FlaskConical, Loader2, Mail, Pencil, Plus, Send, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { goalsOf, icDecision, planOf, profileOf, proposalsOf, savePlan, type ArnStatus } from '@/api/customers'
+import { goalsOf, planOf, profileOf, proposalsOf, savePlan, type ArnStatus } from '@/api/customers'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { regularElsewhere } from '@/features/customers/insights'
 import { amcOf, BILLIONS_DISTRIBUTOR } from '@/mocks/arnConfig'
 import { defaultModelFor, productName } from '@/mocks/engagement'
-import { PROPOSAL_STATUS_LABEL, type Goal } from '@/types/engagement'
+import type { Goal } from '@/types/engagement'
 import type { PortfolioHolding } from '@/types/portfolio'
 import type { ClientCtx } from '../Client360'
 import { GoalDialog } from '../GoalDialog'
@@ -23,6 +23,7 @@ import { RISK_LEVELS, RISK_VALID_YEARS } from '../risk'
 import { RiskFlow } from '../RiskFlow'
 import { TailorDialog } from '../TailorDialog'
 import { arnFormPdf } from './arnForm'
+import { ProposalRow } from './ProposalRow'
 
 const ARN_STEPS: { id: ArnStatus; label: string }[] = [
   { id: 'not-started', label: 'Form ready' },
@@ -33,11 +34,12 @@ const ARN_STEPS: { id: ArnStatus; label: string }[] = [
 ]
 
 /**
- * The RM's flow for a new client: move their regular funds to Billions' ARN,
- * risk profile, goals, how much new money, then a model portfolio plan sent as
- * a proposal (via the Investment Committee if it's edited past the limits).
+ * Setting up a client's model portfolio: move their regular funds to Billions'
+ * ARN, risk profile, goals, how much new money, then the plan sent as a
+ * proposal (via the Investment Committee if it's edited past the limits).
+ * Once they accept, the portfolio exists and this gives way to managing it.
  */
-export function PlanTab(ctx: ClientCtx) {
+export function SetupSteps(ctx: ClientCtx) {
   const { client, portfolio, now } = ctx
   const [, setVersion] = useState(0)
   const refresh = () => setVersion((v) => v + 1)
@@ -70,16 +72,16 @@ export function PlanTab(ctx: ClientCtx) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        The steps to bring {client.name.split(' ')[0]} on board. Do them in order or jump to any; each step shows when it’s done.
+        {client.name.split(' ')[0]} doesn’t have a model portfolio yet. Set it up in five steps; do them in order or jump to any.
       </p>
       <ol className="space-y-3">
         {steps.map((s, i) => (
-          <li key={s.title} className={cn('rounded-xl border bg-card p-4', i === current && 'border-brand-600 ring-1 ring-brand-600')}>
+          <li key={s.title} className={cn('rounded-lg border bg-card p-4', i === current && 'border-brand-600 ring-1 ring-brand-600')}>
             <div className="mb-3 flex items-center gap-3">
               <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-medium', s.done ? 'bg-positive-700 text-primary-foreground' : i === current ? 'bg-brand-700 text-primary-foreground' : 'bg-muted text-muted-foreground')}>
                 {s.done ? <Check className="size-4" /> : i + 1}
               </span>
-              <h2 className="flex-1 text-base font-medium">{s.title}</h2>
+              <h3 className="flex-1 text-sm font-medium">{s.title}</h3>
               {s.done ? (
                 <Badge variant="secondary" className="bg-positive-100 font-normal text-positive-900">
                   Done
@@ -288,40 +290,17 @@ function Field({ label, value, onChange, step }: { label: string; value: number;
 
 function ProposalStep({ ctx, lumpsum, sip, goal, ready, onChange }: { ctx: ClientCtx; lumpsum?: number; sip?: number; goal?: Goal; ready: boolean; onChange: () => void }) {
   const [tailoring, setTailoring] = useState(false)
-  const [busy, setBusy] = useState(false)
   const model = defaultModelFor(ctx.client)
   const latest = proposalsOf(ctx.client.id)[0]
-  const decide = async (approve: boolean) => {
-    setBusy(true)
-    await icDecision(latest.id, approve, approve ? 'Approved as proposed.' : 'Keep small caps within 10 points of the model.')
-    setBusy(false)
-    toast.success(approve ? `Approved. ${ctx.client.name.split(' ')[0]} sees it as “Ready to review” in the app.` : 'Sent back to you with a note.')
-    onChange()
-  }
   return (
     <div className="space-y-3">
       <p className="text-sm">
         Starts from <b className="font-medium">{model.name}</b> for their risk profile: {model.funds.map((f) => `${productName(f.productId)} ${f.weight}%`).join(', ')}. Tailor it to what they want; big changes go to the Investment Committee before the client sees them.
       </p>
       {latest && (
-        <div className="rounded-lg border p-3 text-sm">
-          <p>
-            <b className="font-medium">{latest.ref}</b> · {PROPOSAL_STATUS_LABEL[latest.status]} · {formatCompactINR(latest.lumpsum)} now, {formatCompactINR(latest.sip)} a month
-          </p>
-          {latest.icReasons?.length ? <p className="text-xs text-muted-foreground">Needs approval because: {latest.icReasons.join('; ')}.</p> : null}
-          {latest.icNote && <p className="text-xs text-muted-foreground">IC note: {latest.icNote}</p>}
-          {latest.status === 'ic-review' && (
-            <div className="mt-2 flex gap-2">
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => decide(true)}>
-                <FlaskConical />
-                IC approves (demo)
-              </Button>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => decide(false)}>
-                IC sends it back (demo)
-              </Button>
-            </div>
-          )}
-        </div>
+        <ul>
+          <ProposalRow p={latest} onChange={onChange} />
+        </ul>
       )}
       <Button size="sm" disabled={!ready} onClick={() => setTailoring(true)}>
         {latest ? <Wand2 /> : <Send />}

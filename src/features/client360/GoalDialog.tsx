@@ -3,6 +3,7 @@ import { addYears, format } from 'date-fns'
 import { Loader2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { MODEL_LIST, removeGoal, saveGoal } from '@/api/customers'
+import { addGoalToPortfolio } from '@/api/modelPortfolio'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -25,7 +26,7 @@ const DEFAULTS: Record<GoalKind, { years: number; ret: number; inflation: number
 }
 
 /** Add a goal for the client, or edit one. Changes show in the client's app. */
-export function GoalDialog({ client, goal, now, onClose }: { client: Client; goal?: Goal; now: Date; onClose: () => void }) {
+export function GoalDialog({ client, goal, now, onClose, linkToPortfolio }: { client: Client; goal?: Goal; now: Date; onClose: () => void; /** Also add the new goal to their model portfolio */ linkToPortfolio?: boolean }) {
   const [kind, setKind] = useState<GoalKind>(goal?.kind ?? 'retirement')
   const [name, setName] = useState(goal?.name ?? GOAL_LABEL.retirement)
   const [target, setTarget] = useState(goal?.target ?? 0)
@@ -64,7 +65,8 @@ export function GoalDialog({ client, goal, now, onClose }: { client: Client; goa
     if (!valid) return
     setSaving('save')
     try {
-      await saveGoal({ ...draft, id: goal?.id, setBy: goal?.setBy ?? 'rm' })
+      const saved = await saveGoal({ ...draft, id: goal?.id, setBy: goal?.setBy ?? 'rm' })
+      if (linkToPortfolio && !goal) await addGoalToPortfolio(client.id, saved)
       toast.success(goal ? 'Goal updated. The client sees the change in their app.' : `Goal added to ${client.name.split(' ')[0]}’s app.`)
       onClose()
     } catch {

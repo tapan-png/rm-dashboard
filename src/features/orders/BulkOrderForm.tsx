@@ -20,7 +20,14 @@ import { RISK_PROFILE_LABEL, type Client, type RiskProfile, type Segment } from 
 import { PRODUCT_TYPE_LABEL, type Product, type ProductType } from '@/types/product'
 import { APPROVAL_DAYS, ORDER_TYPE_LABEL } from '@/types/order'
 
-type BulkType = 'lumpsum' | 'sip' | 'switch' | 'interest'
+type BulkType = 'lumpsum' | 'sip' | 'stp' | 'swp' | 'switch' | 'interest'
+
+/** Types that move money out of a fund they already hold */
+const FROM_HOLDING: BulkType[] = ['switch', 'stp', 'swp']
+/** Types that run every month */
+const MONTHLY: BulkType[] = ['sip', 'stp', 'swp']
+/** Types that move money into a second fund */
+const INTO: BulkType[] = ['switch', 'stp']
 type AmountMode = 'same' | 'pct' | 'holding'
 
 const STEPS = ['What to send', 'Clients', 'Amounts', 'Review and send']
@@ -30,7 +37,7 @@ const TOGGLE_ON = 'data-[state=on]:border-primary data-[state=on]:bg-brand-50 da
 const VIEW_TONE = { positive: 'bg-success-muted text-positive-900', neutral: 'bg-muted text-muted-foreground', negative: 'bg-destructive/10 text-destructive' }
 
 /** Order types each product allows. PMS and AIFs can't be bought from the app, so they get an interest check. */
-const typesFor = (p: Product): BulkType[] => (p.type === 'mf' ? ['lumpsum', 'sip', 'switch'] : p.type === 'sif' ? ['lumpsum'] : ['interest'])
+const typesFor = (p: Product): BulkType[] => (p.type === 'mf' ? ['lumpsum', 'sip', 'stp', 'swp', 'switch'] : p.type === 'sif' ? ['lumpsum'] : ['interest'])
 
 const product = (id: string) => PRODUCTS.find((p) => p.id === id)
 
@@ -73,8 +80,9 @@ export function BulkOrderForm({ initialProductId, initialClientIds = [] }: { ini
     setType(t)
     setSelected(new Set())
     setOverrides({})
-    setMode(t === 'switch' ? 'holding' : 'same')
-    setPct(t === 'switch' ? 100 : 2)
+    setMode(FROM_HOLDING.includes(t) ? 'holding' : 'same')
+    setPct(t === 'switch' ? 100 : t === 'stp' || t === 'swp' ? 5 : 2)
+    if (!INTO.includes(t)) setToProductId('')
   }
 
   const defaultAmount = (c: Client) => {
@@ -86,7 +94,7 @@ export function BulkOrderForm({ initialProductId, initialClientIds = [] }: { ini
 
   const chosen = CLIENTS.filter((c) => selected.has(c.id))
   const checks = new Map<string, ClientCheck>()
-  if (p && (type !== 'switch' || to)) for (const c of chosen) checks.set(c.id, checkClient(c, p, amountOf(c), type, holdingOf(c.id, p.id), type === 'switch' ? to : undefined))
+  if (p && (!INTO.includes(type) || to)) for (const c of chosen) checks.set(c.id, checkClient(c, p, amountOf(c), type, holdingOf(c.id, p.id), INTO.includes(type) ? to : undefined))
 
   /** Blocked clients never go; others go unless the RM unticks them. Risk mismatches start unticked. */
   const isIn = (c: Client) => {
@@ -98,7 +106,7 @@ export function BulkOrderForm({ initialProductId, initialClientIds = [] }: { ini
   const total = sendList.reduce((s, c) => s + amountOf(c), 0)
 
   const canNext =
-    step === 0 ? !!p && (type !== 'switch' || !!to) : step === 1 ? selected.size > 0 : step === 2 ? chosen.every((c) => amountOf(c) > 0) : sendList.length > 0
+    step === 0 ? !!p && (!INTO.includes(type) || !!to) : step === 1 ? selected.size > 0 : step === 2 ? chosen.every((c) => amountOf(c) > 0) : sendList.length > 0
 
   const goNext = () => {
     if (step === 2) {
@@ -115,13 +123,13 @@ export function BulkOrderForm({ initialProductId, initialClientIds = [] }: { ini
       const items: NewOrder[] = sendList.map((c) => ({
         clientId: c.id,
         productId: p.id,
-        toProductId: type === 'switch' ? toProductId : undefined,
+        toProductId: INTO.includes(type) ? toProductId : undefined,
         type,
         amount: amountOf(c),
-        sipDay: type === 'sip' ? sipDay : undefined,
+        sipDay: MONTHLY.includes(type) ? sipDay : undefined,
         note: note.trim() || undefined,
       }))
-      const batch = await createBulkOrder({ title: title.trim() || defaultTitle(p, type, to), productId: p.id, toProductId: type === 'switch' ? toProductId : undefined, type, note: note.trim() || undefined }, items)
+      const batch = await createBulkOrder({ title: title.trim() || defaultTitle(p, type, to), productId: p.id, toProductId: INTO.includes(type) ? toProductId : undefined, type, note: note.trim() || undefined }, items)
       toast.success(`Sent to ${items.length} clients’ apps. Track approvals in the order book.`)
       navigate(`/orders/book?batch=${batch.id}`)
     } catch (e) {
@@ -218,7 +226,7 @@ export function BulkOrderForm({ initialProductId, initialClientIds = [] }: { ini
         )}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
           {step >= 1 && `${selected.size} selected`}
-          {step === 3 && ` · ${sendList.length} will get it · ${formatCompactINR(total)}${type === 'sip' ? ' a month' : ''}`}
+          {step === 3 && ` · ${sendList.length} will get it · ${formatCompactINR(total)}${MONTHLY.includes(type) ? ' a month' : ''}`}
         </span>
         {step < 3 ? (
           <Button onClick={goNext} disabled={!canNext}>
@@ -239,6 +247,8 @@ export function BulkOrderForm({ initialProductId, initialClientIds = [] }: { ini
 function defaultTitle(p: Product, type: BulkType, to?: Product) {
   const d = format(new Date(), 'd MMM')
   if (type === 'switch' && to) return `Switch ${p.name} to ${to.name} · ${d}`
+  if (type === 'stp' && to) return `STP ${p.name} to ${to.name} · ${d}`
+  if (type === 'swp') return `SWP from ${p.name} · ${d}`
   if (type === 'interest') return `${p.name}: interest · ${d}`
   return `${p.name} · ${ORDER_TYPE_LABEL[type].toLowerCase()} · ${d}`
 }
@@ -247,6 +257,8 @@ function defaultNote(p: Product, type: BulkType, to?: Product) {
   if (type === 'switch' && to) return `Our research team has a better view of ${to.name} than ${p.name} right now. I’d suggest moving this money across. Approve in the app if you agree.`
   if (type === 'interest') return `${p.name} is open for investment. It may suit your portfolio. Let me know if you’d like to know more.`
   if (type === 'sip') return `Starting a monthly SIP in ${p.name} keeps you investing steadily. Approve in the app to set it up.`
+  if (type === 'stp' && to) return `A monthly transfer from ${p.name} into ${to.name} puts this money into equity gradually instead of all at once. Approve in the app to set it up.`
+  if (type === 'swp') return `A monthly withdrawal from ${p.name} gives you a regular income from your investment. Approve in the app to set it up.`
   return `${p.name} fits what we’ve discussed for your portfolio. Approve in the app to invest.`
 }
 
@@ -309,7 +321,7 @@ function StepProduct({
         </div>
       )}
       <div className="space-y-1.5">
-        <Label>{type === 'switch' ? 'Switch out of' : 'Product'}</Label>
+        <Label>{type === 'switch' ? 'Switch out of' : type === 'stp' ? 'Transfer from' : type === 'swp' ? 'Withdraw from' : 'Product'}</Label>
         <Select value={p?.id ?? ''} onValueChange={onProduct}>
           <SelectTrigger className="w-full" aria-label="Product">
             <SelectValue placeholder="Pick a fund or strategy" />
@@ -342,10 +354,18 @@ function StepProduct({
           <ToggleGroup type="single" variant="outline" spacing={0} value={type} onValueChange={(v) => v && onType(v as BulkType)} className="w-full">
             {typesFor(p).map((t) => (
               <ToggleGroupItem key={t} value={t} className={cn('flex-1', TOGGLE_ON)}>
-                {t === 'switch' ? 'Switch out' : ORDER_TYPE_LABEL[t]}
+                {t === 'switch' ? 'Switch out' : t === 'sip' ? 'SIP' : ORDER_TYPE_LABEL[t]}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+          {(type === 'stp' || type === 'swp') && (
+            <p className="flex gap-1.5 text-xs text-muted-foreground">
+              <Info className="mt-0.5 size-3.5 shrink-0" />
+              {type === 'stp'
+                ? 'Systematic transfer: a set amount moves each month from this fund into another fund of the same fund house. Clients must hold this fund.'
+                : 'Systematic withdrawal: a set amount is paid out to the client’s bank each month from this fund. Clients must hold it.'}
+            </p>
+          )}
           {type === 'interest' && (
             <p className="flex gap-1.5 text-xs text-muted-foreground">
               <Info className="mt-0.5 size-3.5 shrink-0" />
@@ -355,15 +375,15 @@ function StepProduct({
         </div>
       )}
 
-      {p && type === 'switch' && (
+      {p && INTO.includes(type) && (
         <div className="space-y-1.5 lg:col-span-2">
-          <Label>Switch into</Label>
+          <Label>{type === 'stp' ? 'Transfer into (same fund house)' : 'Switch into'}</Label>
           <Select value={to?.id ?? ''} onValueChange={onTo}>
             <SelectTrigger className="w-full lg:w-1/2" aria-label="Switch into">
               <SelectValue placeholder="Pick the fund to move into" />
             </SelectTrigger>
             <SelectContent className="max-h-80">
-              {PRODUCTS.filter((x) => x.type === 'mf' && x.id !== p.id)
+              {PRODUCTS.filter((x) => x.type === 'mf' && x.id !== p.id && (type !== 'stp' || x.house === p.house))
                 .sort((a, b) => Number(b.house === p.house) - Number(a.house === p.house))
                 .map((x) => (
                   <SelectItem key={x.id} value={x.id}>
@@ -373,13 +393,16 @@ function StepProduct({
                 ))}
             </SelectContent>
           </Select>
-          {to && to.house !== p.house && (
+          {type === 'stp' && PRODUCTS.filter((x) => x.type === 'mf' && x.id !== p.id && x.house === p.house).length === 0 && (
+            <p className="text-xs text-caution-1000">{p.house} has no other fund on the shelf to transfer into.</p>
+          )}
+          {type === 'switch' && to && to.house !== p.house && (
             <p className="flex gap-1.5 text-xs text-caution-1000">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
               Different fund houses, so this goes as a redemption and a fresh purchase. Exit load and capital gains tax may apply.
             </p>
           )}
-          {to && to.house === p.house && <p className="text-xs text-muted-foreground">Same fund house: a direct switch. Capital gains tax may still apply on the units sold.</p>}
+          {type === 'switch' && to && to.house === p.house && <p className="text-xs text-muted-foreground">Same fund house: a direct switch. Capital gains tax may still apply on the units sold.</p>}
         </div>
       )}
     </div>
@@ -402,7 +425,7 @@ function StepClients({
   const [q, setQ] = useState('')
   const [risk, setRisk] = useState<RiskProfile | 'all'>('all')
   const [segment, setSegment] = useState<Segment | 'all'>('all')
-  const [holds, setHolds] = useState<'any' | 'yes' | 'no'>(type === 'switch' ? 'yes' : 'any')
+  const [holds, setHolds] = useState<'any' | 'yes' | 'no'>(FROM_HOLDING.includes(type) ? 'yes' : 'any')
   const [accredited, setAccredited] = useState(false)
 
   const pool = CLIENTS.filter((c) => type === 'interest' || c.stage === 'client')
@@ -465,7 +488,7 @@ function StepClients({
           </SelectContent>
         </Select>
         {product.type === 'mf' || product.type === 'sif' ? (
-          <Select value={holds} onValueChange={(v) => setHolds(v as 'any' | 'yes' | 'no')} disabled={type === 'switch'}>
+          <Select value={holds} onValueChange={(v) => setHolds(v as 'any' | 'yes' | 'no')} disabled={FROM_HOLDING.includes(type)}>
             <SelectTrigger className="w-52" aria-label="Holds this fund">
               <SelectValue />
             </SelectTrigger>
@@ -587,13 +610,13 @@ function StepAmounts({
   setOverride: (id: string, v: number) => void
 }) {
   const modes: [AmountMode, string][] =
-    type === 'switch' ? [['holding', '% of what they hold'], ['same', 'Same amount for all']] : [['same', 'Same amount for all'], ['pct', '% of their assets']]
-  const min = type === 'sip' ? (product.minSip ?? 500) : product.minInvestment
+    FROM_HOLDING.includes(type) ? [['holding', type === 'switch' ? '% of what they hold' : 'Monthly % of their holding'], ['same', 'Same amount for all']] : [['same', 'Same amount for all'], ['pct', '% of their assets']]
+  const min = type === 'sip' ? (product.minSip ?? 500) : type === 'stp' || type === 'swp' ? 1000 : product.minInvestment
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-4">
         <div className="space-y-1.5">
-          <Label>{type === 'sip' ? 'Monthly amount' : type === 'interest' ? 'Proposed ticket' : 'Amount'}</Label>
+          <Label>{MONTHLY.includes(type) ? 'Monthly amount' : type === 'interest' ? 'Proposed ticket' : 'Amount'}</Label>
           <ToggleGroup type="single" variant="outline" spacing={0} value={mode} onValueChange={(v) => v && setMode(v as AmountMode)}>
             {modes.map(([m, l]) => (
               <ToggleGroupItem key={m} value={m} className={cn('px-3 text-xs', TOGGLE_ON)}>
@@ -610,9 +633,9 @@ function StepAmounts({
             <span className="text-sm text-muted-foreground">%{mode === 'pct' ? ' of each client’s assets with Billions' : ' of their holding'}</span>
           </div>
         )}
-        {type === 'sip' && (
+        {MONTHLY.includes(type) && (
           <div className="space-y-1.5">
-            <Label>Debit date</Label>
+            <Label>{type === 'sip' ? 'Debit date' : type === 'stp' ? 'Transfer date' : 'Payout date'}</Label>
             <Select value={String(sipDay)} onValueChange={(v) => setSipDay(Number(v))}>
               <SelectTrigger className="w-40" aria-label="SIP debit date">
                 <SelectValue />
@@ -707,7 +730,11 @@ function StepReview({
             {product.name}
             {to ? ` → ${to.name}` : ''}
           </Badge>
-          {type === 'sip' && <Badge variant="secondary">Debits on the {ordinal(sipDay)}</Badge>}
+          {MONTHLY.includes(type) && (
+            <Badge variant="secondary">
+              {type === 'sip' ? 'Debits' : type === 'stp' ? 'Transfers' : 'Pays out'} on the {ordinal(sipDay)}
+            </Badge>
+          )}
         </div>
         {(blocked.length > 0 || risky.length > 0) && (
           <div className="space-y-1 rounded-lg border border-caution-200 bg-warning-muted p-3 text-sm text-caution-1000">

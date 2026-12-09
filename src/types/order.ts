@@ -3,7 +3,11 @@
  * goes to the client's app and only goes through once the client approves it.
  * PMS and AIFs can't be bought from the app: for those the RM asks for interest.
  */
-export type OrderType = 'lumpsum' | 'sip' | 'switch' | 'redeem' | 'interest'
+/**
+ * STP moves a set amount each month from one fund to another in the same fund
+ * house (usually debt to equity); SWP pays a set amount out each month.
+ */
+export type OrderType = 'lumpsum' | 'sip' | 'stp' | 'swp' | 'switch' | 'redeem' | 'interest'
 
 export type OrderStatus =
   | 'awaiting' // sent to the client's app
@@ -21,12 +25,12 @@ export interface Order {
   ref: string
   clientId: string
   productId: string
-  /** Switches: the fund the money moves into */
+  /** Switches and STPs: the fund the money moves into */
   toProductId?: string
   type: OrderType
-  /** ₹. SIPs: the monthly instalment */
+  /** ₹. SIPs, STPs and SWPs: the monthly amount */
   amount: number
-  /** SIPs: day of the month the debit runs */
+  /** SIPs, STPs and SWPs: day of the month it runs */
   sipDay?: number
   createdAt: string
   updatedAt: string
@@ -58,6 +62,8 @@ export interface BulkBatch {
 export const ORDER_TYPE_LABEL: Record<OrderType, string> = {
   lumpsum: 'Lump sum',
   sip: 'New SIP',
+  stp: 'STP',
+  swp: 'SWP',
   switch: 'Switch',
   redeem: 'Redemption',
   interest: 'Interest check',

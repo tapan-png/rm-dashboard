@@ -30,6 +30,7 @@ import type { ClientCtx } from './Client360'
 import { Section } from './bits'
 import { RISK_LEVELS, RISK_QUESTIONS, RISK_VALID_YEARS } from './risk'
 import { RiskFlow, RiskScale } from './RiskFlow'
+import { PreferencesSection } from './PreferencesSection'
 
 const KYC_LABEL: Record<Client['kyc'], string> = { verified: 'Verified', expiring: 'Expiring soon', pending: 'Not complete' }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -130,6 +131,8 @@ export function ProfileTab({ client: c, now }: ClientCtx) {
         </ul>
         {expired && <NudgeButton client={c} kind="risk-profile" label="Nudge to retake in the app" />}
       </Section>
+
+      <PreferencesSection client={c} />
 
       <Section
         title="Nominees"

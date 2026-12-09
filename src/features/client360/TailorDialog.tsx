@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Loader2, Plus, Send, Smartphone, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { goalsOf, MODEL_LIST, sendProposal } from '@/api/customers'
+import { goalsOf, MODEL_LIST, preferencesOf, sendProposal } from '@/api/customers'
+import { preferenceConflicts } from './preferences'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -84,6 +85,13 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
   const diffs = useMemo(() => differencesOf(lines), [lines])
   const heldFunds = new Set(portfolio.holdings.filter((h) => h.productId).map((h) => h.productId!))
   const alreadyHeld = lines.filter((l) => heldFunds.has(l.productId) && l.weight > 0)
+  // Funds that go against what the client wants kept out
+  const prefs = preferencesOf(client.id)
+  const conflictsOf = (id: string) => {
+    const p = PRODUCTS.find((x) => x.id === id)
+    return p ? preferenceConflicts(p, prefs) : []
+  }
+  const against = lines.filter((l) => l.weight > 0 && conflictsOf(l.productId).length > 0)
   const valid = total === 100 && (lumpsum > 0 || sip > 0)
   const ic = icReasons({ lines, modelId, profileModelId: defaultModelFor(client).id, lumpsum, rmDesignation: profile.designation })
 
@@ -95,15 +103,15 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
   const remove = (id: string) => setLines((ls) => ls.flatMap((l) => (l.productId !== id ? [l] : l.modelWeight ? [{ ...l, weight: 0, reason: l.reason ?? 'Not needed' }] : [])))
   const add = (id: string) => setLines((ls) => [...ls, { productId: id, modelWeight: 0, weight: 0 }])
 
-  /** Skip model funds the client already holds and spread their weight over the rest */
-  const skipHeld = () => {
+  /** Skip some funds and spread their weight over the rest */
+  const skipWhere = (skip: (id: string) => boolean, reason: string) => {
     setLines((ls) => {
-      const freed = ls.filter((l) => heldFunds.has(l.productId)).reduce((s, l) => s + l.weight, 0)
-      const keep = ls.filter((l) => !heldFunds.has(l.productId) && l.weight > 0)
+      const freed = ls.filter((l) => skip(l.productId)).reduce((s, l) => s + l.weight, 0)
+      const keep = ls.filter((l) => !skip(l.productId) && l.weight > 0)
       const keepTotal = keep.reduce((s, l) => s + l.weight, 0) || 1
       let left = freed
       const next = ls.map((l) => {
-        if (heldFunds.has(l.productId)) return { ...l, weight: 0, reason: 'Already holds it' }
+        if (skip(l.productId)) return { ...l, weight: 0, reason }
         if (l.weight === 0) return l
         const extra = Math.round((freed * l.weight) / keepTotal)
         left -= extra
@@ -114,6 +122,8 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
       return next
     })
   }
+  const skipHeld = () => skipWhere((id) => heldFunds.has(id), 'Already holds it')
+  const skipAgainst = () => skipWhere((id) => conflictsOf(id).length > 0, 'Against their preferences')
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -178,11 +188,18 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium">Funds</h3>
-              {alreadyHeld.length > 0 && (
-                <Button type="button" size="sm" variant="outline" onClick={skipHeld}>
-                  Skip the {alreadyHeld.length} they already hold
-                </Button>
-              )}
+              <span className="flex flex-wrap gap-2">
+                {against.length > 0 && (
+                  <Button type="button" size="sm" variant="outline" className="text-negative-800" onClick={skipAgainst}>
+                    Skip the {against.length} against their preferences
+                  </Button>
+                )}
+                {alreadyHeld.length > 0 && (
+                  <Button type="button" size="sm" variant="outline" onClick={skipHeld}>
+                    Skip the {alreadyHeld.length} they already hold
+                  </Button>
+                )}
+              </span>
             </div>
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full min-w-[520px] text-sm">
@@ -200,7 +217,8 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
                       <td className="px-3 py-1.5">
                         <span className={cn('block truncate', l.weight === 0 && 'line-through')}>{productName(l.productId)}</span>
                         {l.reason && l.weight === 0 && <span className="text-xs">{l.reason}</span>}
-                        {heldFunds.has(l.productId) && l.weight > 0 && <span className="text-xs text-caution-1000">Already holds this</span>}
+                        {heldFunds.has(l.productId) && l.weight > 0 && <span className="block text-xs text-caution-1000">Already holds this</span>}
+                        {l.weight > 0 && conflictsOf(l.productId).length > 0 && <span className="block text-xs text-negative-800">Against their preferences: {conflictsOf(l.productId).join(', ')}</span>}
                       </td>
                       <td className="px-3 py-1.5 text-right tabular-nums">{l.modelWeight ? `${l.modelWeight}%` : 'Added'}</td>
                       <td className="px-3 py-1.5 text-right">

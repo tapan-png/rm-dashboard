@@ -96,7 +96,7 @@ const columns = helper.columns([
     cell: (c) => (
       <span className="block text-right font-semibold whitespace-nowrap tabular-nums">
         {formatINR(c.getValue())}
-        {c.row.original.type === 'sip' && <span className="font-normal text-muted-foreground">/mo</span>}
+        {['sip', 'stp', 'swp'].includes(c.row.original.type) && <span className="font-normal text-muted-foreground">/mo</span>}
       </span>
     ),
   }),
@@ -130,7 +130,7 @@ const RANGES = [
   { id: 'all', label: 'All time', days: Infinity },
 ]
 const STATUSES: (OrderStatus | 'open')[] = ['open', 'awaiting', 'processing', 'completed', 'failed', 'declined', 'expired', 'cancelled']
-const TYPES: OrderType[] = ['lumpsum', 'sip', 'switch', 'redeem', 'interest']
+const TYPES: OrderType[] = ['lumpsum', 'sip', 'stp', 'swp', 'switch', 'redeem', 'interest']
 const PRODUCT_TYPES: ProductType[] = ['mf', 'sif', 'pms', 'private', 'cat3']
 
 export function OrderBook() {
@@ -215,7 +215,7 @@ export function OrderBook() {
   const done30 = rows.filter((r) => r.status === 'completed' && r.type !== 'interest' && differenceInCalendarDays(now, parseISO(r.updatedAt)) <= 30)
   const problems = rows.filter((r) => ['failed', 'expired', 'declined'].includes(r.status) && differenceInCalendarDays(now, parseISO(r.updatedAt)) <= 30)
   // SIP instalments and interest-check tickets aren't money moving today, so they stay out of totals
-  const sum = (l: Row[]) => l.reduce((s, r) => s + (r.type === 'sip' || r.type === 'interest' ? 0 : r.amount), 0)
+  const sum = (l: Row[]) => l.reduce((s, r) => s + (['sip', 'stp', 'swp', 'interest'].includes(r.type) ? 0 : r.amount), 0)
 
   return (
     <div className="space-y-5">

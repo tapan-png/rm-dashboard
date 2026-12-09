@@ -43,14 +43,14 @@ function timeline(o: Order): Step[] {
     sent,
     { label: approved ? 'Approved by the client' : 'Waiting for the client to approve', at: approved ? o.updatedAt : undefined, state: approved ? 'done' : 'current' },
     {
-      label: o.type === 'redeem' ? 'Sent to the fund house' : 'Payment received, sent to the fund house',
+      label: o.type === 'redeem' || o.type === 'stp' || o.type === 'swp' ? 'Sent to the fund house' : 'Payment received, sent to the fund house',
       state: atFund ? 'done' : approved ? 'current' : 'todo',
     },
   ]
   if (o.status === 'failed') steps.push({ label: o.failureReason ?? 'Failed', at: o.updatedAt, state: 'stopped' })
   else
     steps.push({
-      label: o.type === 'redeem' ? 'Money paid to the client’s bank' : o.type === 'sip' ? 'SIP registered' : 'Units allotted',
+      label: o.type === 'redeem' ? 'Money paid to the client’s bank' : o.type === 'sip' ? 'SIP registered' : o.type === 'stp' ? 'STP registered' : o.type === 'swp' ? 'SWP registered' : 'Units allotted',
       at: o.status === 'completed' ? o.updatedAt : undefined,
       state: o.status === 'completed' ? 'done' : o.status === 'processing' ? 'current' : 'todo',
     })
@@ -103,9 +103,9 @@ function Body({ order: o, batch, onChanged }: { order: Order; batch?: BulkBatch;
 
   const rows: [string, string][] = [
     ['Type', ORDER_TYPE_LABEL[o.type]],
-    [o.type === 'sip' ? 'Monthly amount' : o.type === 'interest' ? 'Proposed ticket' : 'Amount', formatINR(o.amount)],
+    [o.type === 'sip' || o.type === 'stp' || o.type === 'swp' ? 'Monthly amount' : o.type === 'interest' ? 'Proposed ticket' : 'Amount', formatINR(o.amount)],
   ]
-  if (o.sipDay) rows.push(['Debit date', `${ordinal(o.sipDay)} of each month`])
+  if (o.sipDay) rows.push([o.type === 'swp' ? 'Payout date' : o.type === 'stp' ? 'Transfer date' : 'Debit date', `${ordinal(o.sipDay)} of each month`])
   if (o.nav) rows.push(['NAV', `₹${o.nav.toFixed(4)}`])
   if (o.units) rows.push(['Units', o.units.toFixed(3)])
   rows.push(['Placed', format(parseISO(o.createdAt), 'd MMM yyyy, h:mm a')])

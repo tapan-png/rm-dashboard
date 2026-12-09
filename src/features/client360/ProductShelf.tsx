@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, ExternalLink, Lightbulb, Loader2, ShoppingBag, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
+import { preferencesOf } from '@/api/customers'
 import { createSuggestion } from '@/api/suggestions'
+import { preferenceConflicts } from './preferences'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ProductActionDialog } from '@/features/actions/ProductActionDialog'
@@ -77,6 +79,8 @@ const MAX_RISK: Record<RiskProfile, RiskLevel[]> = {
 /** Is this product one to put in front of this client, and why or why not */
 export function recommendation(c: Client, p: Product, familyOk: boolean): { ok: boolean; why: string } {
   if (!familyOk) return { ok: false, why: 'Not eligible' }
+  const against = preferenceConflicts(p, preferencesOf(c.id))
+  if (against.length) return { ok: false, why: `Against their preferences: ${against.join(', ')}` }
   if (p.houseView === 'negative') return { ok: false, why: 'House view: negative' }
   if (!MAX_RISK[c.riskProfile].includes(p.risk)) return { ok: false, why: `Above a ${c.riskProfile} profile` }
   if (p.houseView === 'positive') return { ok: true, why: `House view positive · fits a ${c.riskProfile} profile` }
@@ -168,7 +172,7 @@ export function ProductShelf({ ctx }: { ctx: ClientCtx }) {
                               </span>
                             </span>
                             {value > 0 && <span className="text-xs font-medium tabular-nums">Holds {formatCompactINR(value)}</span>}
-                            <Badge variant="secondary" className={cn('font-normal', r.ok ? 'bg-positive-100 text-positive-900' : r.why.startsWith('House view: negative') ? 'bg-negative-100 text-negative-800' : 'bg-muted text-muted-foreground')}>
+                            <Badge variant="secondary" className={cn('max-w-72 truncate font-normal', r.ok ? 'bg-positive-100 text-positive-900' : r.why.startsWith('House view: negative') || r.why.startsWith('Against') ? 'bg-negative-100 text-negative-800' : 'bg-muted text-muted-foreground')} title={r.why}>
                               {r.ok ? 'Recommended' : r.why}
                             </Badge>
                             <Button size="sm" variant="outline" disabled={!el.ok || client.kyc === 'pending'} onClick={() => setActing({ product: p, action: 'invest' })}>

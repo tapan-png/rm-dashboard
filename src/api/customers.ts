@@ -18,6 +18,7 @@ import type { AumPoint, LinkedAccount, PortfolioHolding } from '@/types/portfoli
 import type { ClientProfile, Nominee, PendingChange, RiskRecord } from '@/types/profile'
 import type { PortfolioReport, StatementLog } from '@/types/reports'
 import type { MeetingNote } from '@/features/client360/meetings'
+import { EMPTY_PREFERENCES, SEEDED_PREFERENCES, type InvestmentPreferences } from '@/features/client360/preferences'
 import { baseProfile } from '@/mocks/profiles'
 import { BROAD_PROFILE, levelOf, scoreOf } from '@/features/client360/risk'
 
@@ -491,4 +492,19 @@ export async function savePlan(clientId: string, patch: Partial<ClientPlan>): Pr
   const cur = all[clientId] ?? { arn: {} }
   all[clientId] = { ...cur, ...patch, arn: { ...cur.arn, ...patch.arn } }
   write(KEYS.plans, all)
+}
+
+/* ---------- Investment preferences ---------- */
+
+export function preferencesOf(clientId: string): InvestmentPreferences {
+  const saved = read<Record<string, InvestmentPreferences>>(KEYS.preferences, {})[clientId]
+  return saved ?? { ...EMPTY_PREFERENCES, ...SEEDED_PREFERENCES[clientId] }
+}
+
+export async function savePreferences(clientId: string, prefs: InvestmentPreferences): Promise<void> {
+  await delay()
+  if (prefs.excludedAmcs.length > 3) throw new Error('Up to three fund houses.')
+  const all = read<Record<string, InvestmentPreferences>>(KEYS.preferences, {})
+  all[clientId] = prefs
+  write(KEYS.preferences, all)
 }

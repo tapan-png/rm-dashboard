@@ -25,13 +25,11 @@ import { OverviewTab } from './OverviewTab'
 import { PortfolioTab } from './PortfolioTab'
 import { ProductsTab } from './ProductsTab'
 import { ProfileTab } from './ProfileTab'
-import { PlanTab } from './plan/PlanTab'
 import { ReportsTab } from './reports/ReportsTab'
 import { SipsOrdersTab } from './SipsOrdersTab'
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
-  { id: 'plan', label: 'Plan' },
   { id: 'portfolio', label: 'Portfolio' },
   { id: 'products', label: 'Products' },
   { id: 'analysis', label: 'Analysis' },
@@ -130,7 +128,7 @@ export function Client360() {
             <TabsList variant="line" className="h-auto w-full flex-wrap justify-start border-b">
               {TABS.map((t) => (
                 <TabsTrigger key={t.id} value={t.id} className="px-3">
-                  {t.id === 'plan' && client.stage === 'app' ? 'Get started' : t.label}
+                  {t.label}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -153,7 +151,6 @@ function TabBody({ tab, ctx }: { tab: TabId; ctx: ClientCtx }) {
   return (
     <TabsContent value={tab}>
       {tab === 'overview' && <OverviewTab {...ctx} />}
-      {tab === 'plan' && <PlanTab {...ctx} />}
       {tab === 'portfolio' && <PortfolioTab {...ctx} />}
       {tab === 'products' && <ProductsTab {...ctx} />}
       {tab === 'analysis' && <AnalysisTab {...ctx} />}
