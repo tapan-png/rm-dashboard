@@ -312,7 +312,8 @@ export function ClientsList() {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Search, filters and layout stay under the top bar while the list scrolls */}
+      <div className="sticky top-16 z-10 -mx-6 flex flex-wrap items-center gap-2 border-b bg-background px-6 py-3 lg:-mx-8 lg:px-8">
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => set('q', e.target.value)} placeholder="Name, mobile, email or city" className="pl-8" aria-label="Search customers" />
