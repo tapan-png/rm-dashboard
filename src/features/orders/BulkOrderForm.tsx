@@ -297,9 +297,9 @@ function StepProduct({
       .map((x) => ({ id: x.id, t: 'interest' as BulkType, label: `Check interest in ${x.name}`, sub: 'Private fund · for accredited and ₹1 Cr+ clients' })),
   ]
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid gap-5">
       {!p && (
-        <div className="space-y-2 lg:col-span-2">
+        <div className="space-y-2">
           <p className="text-sm font-medium">Quick starts</p>
           <div className="grid gap-2 md:grid-cols-2">
             {quick.map((q) => (
@@ -320,7 +320,7 @@ function StepProduct({
           <p className="pt-2 text-sm font-medium">Or pick any product</p>
         </div>
       )}
-      <div className="space-y-1.5">
+      <div className="max-w-2xl space-y-1.5">
         <Label>{type === 'switch' ? 'Switch out of' : type === 'stp' ? 'Transfer from' : type === 'swp' ? 'Withdraw from' : 'Product'}</Label>
         <Select value={p?.id ?? ''} onValueChange={onProduct}>
           <SelectTrigger className="w-full" aria-label="Product">
@@ -349,7 +349,7 @@ function StepProduct({
       </div>
 
       {p && (
-        <div className="space-y-1.5">
+        <div className="max-w-2xl space-y-1.5">
           <Label>Order type</Label>
           <ToggleGroup type="single" variant="outline" spacing={0} value={type} onValueChange={(v) => v && onType(v as BulkType)} className="w-full">
             {typesFor(p).map((t) => (
@@ -376,10 +376,10 @@ function StepProduct({
       )}
 
       {p && INTO.includes(type) && (
-        <div className="space-y-1.5 lg:col-span-2">
+        <div className="max-w-2xl space-y-1.5">
           <Label>{type === 'stp' ? 'Transfer into (same fund house)' : 'Switch into'}</Label>
           <Select value={to?.id ?? ''} onValueChange={onTo}>
-            <SelectTrigger className="w-full lg:w-1/2" aria-label="Switch into">
+            <SelectTrigger className="w-full" aria-label="Switch into">
               <SelectValue placeholder="Pick the fund to move into" />
             </SelectTrigger>
             <SelectContent className="max-h-80">
