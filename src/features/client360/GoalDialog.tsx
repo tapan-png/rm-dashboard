@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { addYears, format } from 'date-fns'
 import { Loader2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { MODEL_LIST, removeGoal, saveGoal } from '@/api/customers'
+import { removeGoal, saveGoal } from '@/api/customers'
 import { addGoalToPortfolio } from '@/api/modelPortfolio'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -35,7 +35,8 @@ export function GoalDialog({ client, goal, now, onClose, linkToPortfolio }: { cl
   const [sip, setSip] = useState(goal?.monthlySip ?? 0)
   const [ret, setRet] = useState(goal?.expectedReturn ?? DEFAULTS.retirement.ret)
   const [inflation, setInflation] = useState(goal?.inflation ?? INFLATION)
-  const [modelId, setModelId] = useState(goal?.modelId ?? MODEL_FOR_RISK[client.riskProfile])
+  // Every goal sits in the client's one model portfolio, so there's no portfolio to pick here
+  const modelId = goal?.modelId ?? MODEL_FOR_RISK[client.riskProfile]
   const [touched, setTouched] = useState(false)
   const [saving, setSaving] = useState<'save' | 'delete' | null>(null)
 
@@ -46,7 +47,6 @@ export function GoalDialog({ client, goal, now, onClose, linkToPortfolio }: { cl
       setDate(format(addYears(now, DEFAULTS[k].years), 'yyyy-MM-dd'))
       setRet(DEFAULTS[k].ret)
       setInflation(DEFAULTS[k].inflation)
-      setModelId(k === 'education' ? 'mp-05' : k === 'emergency' ? 'none' : MODEL_FOR_RISK[client.riskProfile])
     }
   }
 
@@ -56,7 +56,7 @@ export function GoalDialog({ client, goal, now, onClose, linkToPortfolio }: { cl
     date: !date || date <= format(now, 'yyyy-MM-dd') ? 'Pick a date in the future.' : '',
   }
   const valid = !Object.values(errors).some(Boolean)
-  const draft: Goal = { id: goal?.id ?? 'draft', clientId: client.id, kind, name, target, targetDate: date, current, monthlySip: sip, expectedReturn: ret, inflation, modelId: modelId === 'none' ? undefined : modelId }
+  const draft: Goal = { id: goal?.id ?? 'draft', clientId: client.id, kind, name, target, targetDate: date, current, monthlySip: sip, expectedReturn: ret, inflation, modelId }
   const preview = valid ? goalProgress(draft, now) : null
 
   const submit = async (e: FormEvent) => {
@@ -136,22 +136,6 @@ export function GoalDialog({ client, goal, now, onClose, linkToPortfolio }: { cl
               <Label htmlFor="g-inf">Inflation, % a year</Label>
               <Input id="g-inf" type="number" step={0.5} min={0} max={15} value={inflation} onChange={(e) => setInflation(Math.min(15, num(e.target.value)))} className="tabular-nums" />
             </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Model portfolio</Label>
-            <Select value={modelId} onValueChange={setModelId}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">None</SelectItem>
-                {MODEL_LIST.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name} · {m.riskLabel}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
           {preview && (
             <p className={preview.onTrack ? 'rounded-md bg-positive-100 px-3 py-2 text-xs text-positive-900' : 'rounded-md bg-caution-100 px-3 py-2 text-xs text-caution-1000'}>

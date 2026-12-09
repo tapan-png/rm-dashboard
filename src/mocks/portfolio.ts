@@ -44,7 +44,7 @@ export const BUCKET_OF: Record<AssetClass, AssetBucket> = {
 }
 
 /** Debt mutual funds count as debt */
-const DEBT_CATEGORIES = new Set(['Corporate bond', 'Short duration'])
+export const DEBT_CATEGORIES = new Set(['Corporate bond', 'Short duration'])
 
 /** Typical yearly return by asset class, as [low, high] %, for making up cost and XIRR */
 const RETURN: Record<AssetClass, [number, number]> = {

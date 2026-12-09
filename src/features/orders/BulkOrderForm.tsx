@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
-import { ArrowLeft, ArrowRight, Ban, Check, Info, Loader2, Search, Send, Smartphone, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Ban, Check, Info, Loader2, Search, Send, Smartphone, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { createBulkOrder, holdingOf, type NewOrder } from '@/api/orders'
 import { Badge } from '@/components/ui/badge'
@@ -81,16 +81,14 @@ export function BulkOrderForm({
     setProductId(id)
     setType(preferred(next))
     setToProductId('')
-    // Clients chosen before arriving here (from a client's page or the Clients list) stay chosen
-    setSelected(new Set(initialClientIds))
+    // Clients already chosen (from the URL or an earlier visit to the Clients step) stay chosen
     setOverrides({})
     setMode('same')
     setSame(next.type === 'mf' ? 0 : next.minInvestment)
   }
   const pickType = (t: BulkType) => {
     setType(t)
-    // Clients chosen before arriving here (from a client's page or the Clients list) stay chosen
-    setSelected(new Set(initialClientIds))
+    // Clients already chosen stay chosen; the review step re-runs each client's checks
     setOverrides({})
     setMode(FROM_HOLDING.includes(t) ? 'holding' : 'same')
     setPct(t === 'switch' ? 100 : t === 'stp' || t === 'swp' ? 5 : 2)
@@ -465,9 +463,32 @@ function StepClients({
     setSelected(next)
   }
   const holders = pool.filter((c) => holdingOf(c.id, product.id) > 0).length
+  const picked = CLIENTS.filter((c) => selected.has(c.id))
 
   return (
     <div className="space-y-3">
+      {picked.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Selected clients">
+          {picked.map((c) => (
+            <Badge key={c.id} className="gap-1 bg-brand-100 py-0.5 pr-1 pl-2 text-xs text-brand-800">
+              {c.name}
+              <button
+                type="button"
+                onClick={() => toggle(c.id)}
+                aria-label={`Remove ${c.name}`}
+                className="rounded-full p-0.5 hover:bg-brand-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <X className="size-3" />
+              </button>
+            </Badge>
+          ))}
+          {picked.length >= 2 && (
+            <Button variant="link" size="sm" className="h-auto px-1 text-xs" onClick={() => setSelected(new Set())}>
+              Clear all
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />

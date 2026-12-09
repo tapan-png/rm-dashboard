@@ -1,5 +1,6 @@
 import { CURRENT_USER } from '@/mocks/currentUser'
-import type { RmProfile, SignInMethod } from '@/types/user'
+import { ROLES } from '@/lib/roles'
+import type { RmProfile, SignInMethod, UserRole } from '@/types/user'
 
 /**
  * Fake auth. There is no backend: signing in only stores a flag in
@@ -38,7 +39,18 @@ function write(key: string, value: unknown) {
 
 // Cached snapshots so useSyncExternalStore gets stable references.
 let sessionCache = read<Session>(SESSION_KEY)
-let profileCache: RmProfile = { ...CURRENT_USER, ...read<Partial<RmProfile>>(PROFILE_KEY) }
+const saved = read<Partial<RmProfile>>(PROFILE_KEY) ?? {}
+// Older saves may hold a role that no longer exists
+if (saved.role && !(saved.role in ROLES)) delete saved.role
+let profileCache: RmProfile = withRole({ ...CURRENT_USER, ...saved })
+
+function withRole(p: RmProfile): RmProfile {
+  return { ...p, designation: ROLES[p.role].designation }
+}
+
+function saveProfile(fields: Partial<RmProfile>) {
+  write(PROFILE_KEY, { ...read<Partial<RmProfile>>(PROFILE_KEY), ...fields })
+}
 
 export function subscribeAuth(listener: () => void) {
   listeners.add(listener)
@@ -75,7 +87,15 @@ export async function updateMobile(mobile: string): Promise<RmProfile> {
     throw new Error('Enter a valid 10-digit Indian mobile number.')
   }
   profileCache = { ...profileCache, mobile }
-  write(PROFILE_KEY, { mobile })
+  saveProfile({ mobile })
+  notify()
+  return profileCache
+}
+
+/** Demo only: see the dashboard as an Associate RM, RM, Senior RM or Admin */
+export function switchRole(role: UserRole): RmProfile {
+  profileCache = withRole({ ...profileCache, role })
+  saveProfile({ role })
   notify()
   return profileCache
 }

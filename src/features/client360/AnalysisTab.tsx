@@ -1,19 +1,17 @@
 import { Link } from 'react-router-dom'
-import { ArrowRightLeft } from 'lucide-react'
+import { ArrowRight, ArrowRightLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatCompactINR, formatPct } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { Change, SourceTag } from '@/features/customers/CustomerBits'
 import { byBucket, CONCENTRATED, concentration, lagging, overlaps, taxView } from '@/features/customers/insights'
 import { defaultModelFor } from '@/mocks/engagement'
-import { PRODUCTS } from '@/mocks/products'
 import { BUCKET_LABEL, BUCKET_ORDER } from '@/types/portfolio'
 import type { ClientCtx } from './Client360'
+import { assetClassRows, modelMixFor, type AssetClassRow, type ClassAction } from './assetClassInsights'
 import { BUCKET_COLOR, Empty, Section } from './bits'
 
-const EQUITY_CATEGORIES = new Set(['Large cap', 'Flexi cap', 'Mid cap', 'Small cap', 'ELSS'])
-
-export function AnalysisTab({ client, portfolio, now }: ClientCtx) {
+export function AnalysisTab({ client, portfolio, now, goTo }: ClientCtx) {
   const holdings = portfolio.holdings
   const lag = lagging(holdings)
   const ov = overlaps(holdings)
@@ -25,12 +23,8 @@ export function AnalysisTab({ client, portfolio, now }: ClientCtx) {
 
   // Model mix for their risk profile, by bucket
   const model = defaultModelFor(client)
-  const modelMix = new Map<string, number>()
-  for (const f of model.funds) {
-    const p = PRODUCTS.find((x) => x.id === f.productId)
-    const b = p?.type === 'sif' ? 'alternatives' : p && EQUITY_CATEGORIES.has(p.category) ? 'equity' : p?.category === 'Balanced advantage' ? 'equity' : 'debt'
-    modelMix.set(b, (modelMix.get(b) ?? 0) + f.weight)
-  }
+  const modelMix = modelMixFor(client)
+  const classes = assetClassRows(client, holdings, now)
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -57,6 +51,68 @@ export function AnalysisTab({ client, portfolio, now }: ClientCtx) {
             })}
             <li className="text-xs text-muted-foreground">The black mark is the model’s weight.</li>
           </ul>
+        )}
+      </Section>
+
+      <Section title="By asset class" description={`Largest first. Share is of net worth; the model comparison is of financial assets, against ${model.name}.`} className="lg:col-span-2">
+        {classes.length === 0 ? (
+          <Empty>No holdings tracked yet.</Empty>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead className="text-xs text-muted-foreground">
+                <tr className="border-b">
+                  <th className="py-1.5 text-left font-medium">Asset class</th>
+                  <th className="py-1.5 text-right font-medium">Value</th>
+                  <th className="py-1.5 text-right font-medium">Share</th>
+                  <th className="py-1.5 text-right font-medium">Invested</th>
+                  <th className="py-1.5 text-right font-medium">Gain</th>
+                  <th className="py-1.5 text-right font-medium">XIRR</th>
+                  <th className="py-1.5 pl-3 text-right font-medium">Against model</th>
+                </tr>
+              </thead>
+              {classes.map((r) => (
+                <tbody key={r.bucket} className="border-b last:border-b-0">
+                  <tr>
+                    <td className="pt-3 pb-1">
+                      <span className="flex items-center gap-2 font-medium">
+                        <span className="size-2.5 shrink-0 rounded-full" style={{ background: BUCKET_COLOR[r.bucket] }} />
+                        {BUCKET_LABEL[r.bucket]}
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {r.holdings} {r.holdings === 1 ? 'holding' : 'holdings'}
+                        </span>
+                      </span>
+                    </td>
+                    <td className="pt-3 pb-1 text-right font-semibold tabular-nums">{formatCompactINR(r.value)}</td>
+                    <td className="pt-3 pb-1 text-right tabular-nums">{formatPct(r.shareOfNetWorth, 1)}</td>
+                    <td className="pt-3 pb-1 text-right tabular-nums">{r.bucket === 'cash' ? '–' : formatCompactINR(r.invested)}</td>
+                    <td className="pt-3 pb-1 text-right">{r.bucket === 'cash' ? <span className="text-muted-foreground">–</span> : <Signed n={r.gain} />}</td>
+                    <td className="pt-3 pb-1 text-right">
+                      <Change value={r.xirr} />
+                    </td>
+                    <td className="pt-3 pb-1 pl-3 text-right text-xs">
+                      <Delta row={r} />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colSpan={7} className="pb-3">
+                      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pl-[1.125rem]">
+                        <ul className="min-w-0 flex-1 space-y-0.5 text-xs text-muted-foreground">
+                          {r.insights.map((i) => (
+                            <li key={i.text} className="flex gap-1.5">
+                              <span className={cn('mt-1.5 size-1 shrink-0 rounded-full bg-muted-foreground', i.tone === 'warn' && 'bg-caution-1000', i.tone === 'good' && 'bg-positive-800')} />
+                              <span className={cn(i.tone === 'warn' && 'text-foreground')}>{i.text}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {r.action && <ClassActionButton action={r.action} goTo={goTo} />}
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              ))}
+            </table>
+          </div>
         )}
       </Section>
 
@@ -165,6 +221,39 @@ export function AnalysisTab({ client, portfolio, now }: ClientCtx) {
         )}
       </Section>
     </div>
+  )
+}
+
+function Delta({ row }: { row: AssetClassRow }) {
+  if (row.bucket === 'real-estate') return <span className="text-muted-foreground">Left out</span>
+  if (row.delta === null) return <span className="text-muted-foreground">Not in model</span>
+  const d = Math.round(row.delta)
+  if (Math.abs(d) <= 2) return <span className="tabular-nums">On target ({row.target}%)</span>
+  return (
+    <span className={cn('tabular-nums', Math.abs(d) >= 10 && 'text-caution-1000')}>
+      {d > 0 ? '+' : '−'}
+      {Math.abs(d)} pts {d > 0 ? 'over' : 'under'} <span className="text-muted-foreground">({row.target}%)</span>
+    </span>
+  )
+}
+
+function ClassActionButton({ action, goTo }: { action: ClassAction; goTo: ClientCtx['goTo'] }) {
+  if (action.tab) {
+    const tab = action.tab
+    return (
+      <Button size="sm" variant="outline" onClick={() => goTo(tab)}>
+        {action.label}
+        <ArrowRight />
+      </Button>
+    )
+  }
+  return (
+    <Button asChild size="sm" variant="outline">
+      <Link to={action.to ?? '/'}>
+        {action.label}
+        <ArrowRight />
+      </Link>
+    </Button>
   )
 }
 

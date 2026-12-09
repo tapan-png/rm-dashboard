@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addDays, format, formatDistanceToNowStrict, parseISO } from 'date-fns'
-import { ArrowRight, Bell, Loader2 } from 'lucide-react'
+import { ArrowRight, Bell, Copy, Loader2 } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
-import { activityOf, callRequestsOf, goalsOf, incompleteFlowsOf, markCallBooked, nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
+import { activityOf, callRequestsOf, goalsOf, proposalsOf, incompleteFlowsOf, markCallBooked, nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
 import type { CallRequest, IncompleteFlow } from '@/mocks/appFlows'
 import { remindersBetween } from '@/api/reminders'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import { FLAG_LABEL, FLAG_TONE, FAMILY, nudgesFor, regularElsewhere, type FlagId
 import type { ClientCtx, TabId } from './Client360'
 import { Empty, Section } from './bits'
 import { goalProgress } from './goalMath'
+import { talkingPoints, type TalkingTopic } from './talkingPoints'
 
 /** What each flag means for this client, and the quickest way to act on it */
 function flagAction(flag: FlagId, ctx: ClientCtx): { text: string; tab?: TabId; nudge?: NudgeKind; schedule?: boolean } {
@@ -92,6 +93,8 @@ export function OverviewTab(ctx: ClientCtx) {
             </ul>
           )}
         </Section>
+
+        <TalkingPoints ctx={ctx} goals={goals} dates={dates} />
 
         <Section title="Value over 12 months" description="With Billions and external assets, at each month end.">
           {portfolio.history.length && (summary.billions || summary.external) ? <TrendChart ctx={ctx} /> : <Empty>No history yet.</Empty>}
@@ -334,5 +337,56 @@ function TrendChart({ ctx }: { ctx: ClientCtx }) {
         <Area dataKey="billions" stackId="a" type="monotone" fill="var(--color-billions)" stroke="var(--color-billions)" fillOpacity={0.5} />
       </AreaChart>
     </ChartContainer>
+  )
+}
+
+const TOPIC_STYLE: Record<TalkingTopic, string> = {
+  Personal: 'bg-brand-100 text-brand-800',
+  Portfolio: 'bg-muted text-foreground',
+  Tax: 'bg-positive-100 text-positive-900',
+  Goals: 'bg-caution-100 text-caution-1000',
+  'Market view': 'bg-muted text-foreground',
+  'In the app': 'bg-brand-100 text-brand-800',
+  Cash: 'bg-caution-100 text-caution-1000',
+  Proposal: 'bg-brand-100 text-brand-800',
+}
+
+/** What to bring up on the next call, written from their data */
+function TalkingPoints({ ctx, goals, dates }: { ctx: ClientCtx; goals: ReturnType<typeof goalsOf>; dates: ReturnType<typeof remindersBetween> }) {
+  const points = talkingPoints(ctx, { goals, activity: activityOf(ctx.client.id), dates, proposals: proposalsOf(ctx.client.id) })
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(points.map((p) => `• ${p.topic}: ${p.text}`).join('\n'))
+      toast.success('Talking points copied.')
+    } catch {
+      toast.error('Couldn’t copy. Select the text instead.')
+    }
+  }
+  return (
+    <Section
+      title="Talking points"
+      description="For your next call, from their portfolio, goals, app activity and dates."
+      action={
+        points.length > 0 && (
+          <Button variant="ghost" size="sm" onClick={copy}>
+            <Copy />
+            Copy
+          </Button>
+        )
+      }
+    >
+      {points.length === 0 ? (
+        <Empty>Nothing in particular. Ask how they are and what’s coming up for them.</Empty>
+      ) : (
+        <ul className="divide-y">
+          {points.map((p, i) => (
+            <li key={i} className="flex items-start gap-3 py-2.5 text-sm">
+              <span className={cn('mt-0.5 w-24 shrink-0 rounded px-1.5 py-px text-center text-xs', TOPIC_STYLE[p.topic])}>{p.topic}</span>
+              <span className="min-w-0 flex-1">{p.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   )
 }

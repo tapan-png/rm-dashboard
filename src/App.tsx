@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
+import { isAdmin } from '@/lib/roles'
 import { flattenNav } from '@/lib/navigation'
 import { CalculatorsPage } from '@/pages/CalculatorsPage'
 import { CalendarPage } from '@/pages/CalendarPage'
@@ -90,7 +91,7 @@ function routeElement(node: NavNode): ReactNode {
 
 function AdminOnly({ children }: { children: ReactNode }) {
   const { profile } = useAuth()
-  return profile.role === 'admin' ? children : <NotFoundPage />
+  return isAdmin(profile.role) ? children : <NotFoundPage />
 }
 
 export default function App() {

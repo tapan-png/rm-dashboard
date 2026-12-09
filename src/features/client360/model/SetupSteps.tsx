@@ -295,7 +295,7 @@ function ProposalStep({ ctx, lumpsum, sip, goal, ready, onChange }: { ctx: Clien
   return (
     <div className="space-y-3">
       <p className="text-sm">
-        Starts from <b className="font-medium">{model.name}</b> for their risk profile: {model.funds.map((f) => `${productName(f.productId)} ${f.weight}%`).join(', ')}. Tailor it to what they want; big changes go to the Investment Committee before the client sees them.
+        Starts from <b className="font-medium">{model.name}</b> for their risk profile: {model.funds.map((f) => `${productName(f.productId)} ${f.weight}%`).join(', ')}. Build the plan, then generate the proposal with every action. Any change from the model goes to the Investment Committee before it can be downloaded or sent.
       </p>
       {latest && (
         <ul>

@@ -1,7 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Loader2, Plus, Send, Smartphone, TriangleAlert, X } from 'lucide-react'
-import { toast } from 'sonner'
-import { goalsOf, MODEL_LIST, preferencesOf, sendProposal } from '@/api/customers'
+import { ArrowRight, Plus, Smartphone, TriangleAlert, X } from 'lucide-react'
+import { goalsOf, MODEL_LIST, preferencesOf } from '@/api/customers'
 import { preferenceConflicts } from './preferences'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -14,10 +13,13 @@ import { formatCompactINR, formatINR } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { defaultModelFor, productName } from '@/mocks/engagement'
 import { PRODUCTS } from '@/mocks/products'
+import { ROLES } from '@/lib/roles'
 import type { ProposalLine } from '@/types/engagement'
+import type { UserRole } from '@/types/user'
+import { ProposalReview } from './model/ProposalReview'
 import type { ClientCtx } from './Client360'
 
-/** How far a fund can move from the model without a team lead's sign-off, percentage points */
+/** Moves bigger than this are called out for the Investment Committee, percentage points */
 const MAX_SHIFT = 10
 
 const FUND_POOL = PRODUCTS.filter((p) => (p.type === 'mf' || p.type === 'sif') && p.houseView !== 'negative')
@@ -43,27 +45,25 @@ function differencesOf(lines: ProposalLine[]): string[] {
   return [...new Set(out)].slice(0, 4)
 }
 
-/** Above this lump sum, any change from the model goes to the Investment Committee */
-const IC_LUMPSUM = 1e7
-
 /**
- * Why an edited plan needs the Investment Committee before it reaches the
- * client: big moves from the model, funds from outside it, a riskier model
- * than their profile, a large ticket, or an RM below senior level.
+ * Why a plan needs the Investment Committee before the client sees it. Any
+ * change from the model portfolio for their risk profile, by anyone, goes to
+ * the IC; so does a ticket above what the RM's role can send on their own.
  */
-export function icReasons(opts: { lines: ProposalLine[]; modelId: string; profileModelId: string; lumpsum: number; rmDesignation: string }): string[] {
-  const { lines, modelId, profileModelId, lumpsum, rmDesignation } = opts
-  const edited = modelId !== profileModelId || lines.some((l) => l.weight !== l.modelWeight)
-  if (!edited) return []
+export function icReasons(opts: { lines: ProposalLine[]; modelId: string; profileModelId: string; lumpsum: number; sip: number; role: UserRole }): string[] {
+  const { lines, modelId, profileModelId, lumpsum, sip, role } = opts
   const out: string[] = []
-  const shifted = lines.filter((l) => Math.abs(l.weight - l.modelWeight) > MAX_SHIFT && (l.weight > 0 || l.modelWeight > 0))
-  if (shifted.length) out.push(`${shifted.length} ${shifted.length === 1 ? 'fund moves' : 'funds move'} more than ${MAX_SHIFT} points from the model`)
+  const order = ['mp-01', 'mp-02', 'mp-05', 'mp-03', 'mp-04']
+  if (modelId !== profileModelId) out.push(`Uses ${MODEL_LIST.find((m) => m.id === modelId)?.name ?? 'another model'} instead of the one for their risk profile${order.indexOf(modelId) > order.indexOf(profileModelId) ? ', which is riskier' : ''}`)
+  const reweighted = lines.filter((l) => l.modelWeight > 0 && l.weight > 0 && l.weight !== l.modelWeight)
+  if (reweighted.length) out.push(`${reweighted.length} ${reweighted.length === 1 ? 'fund’s weight changed' : 'funds’ weights changed'}${reweighted.some((l) => Math.abs(l.weight - l.modelWeight) > MAX_SHIFT) ? `, some by more than ${MAX_SHIFT} points` : ''}`)
+  const skipped = lines.filter((l) => l.modelWeight > 0 && l.weight === 0)
+  if (skipped.length) out.push(`Skips ${skipped.length === 1 ? 'a fund' : `${skipped.length} funds`} in the model`)
   const added = lines.filter((l) => l.modelWeight === 0 && l.weight > 0)
   if (added.length) out.push(`Adds ${added.length === 1 ? 'a fund' : `${added.length} funds`} from outside the model`)
-  const order = ['mp-01', 'mp-02', 'mp-05', 'mp-03', 'mp-04']
-  if (order.indexOf(modelId) > order.indexOf(profileModelId)) out.push('Uses a riskier model than their risk profile')
-  if (lumpsum >= IC_LUMPSUM) out.push('Lump sum of ₹1 Cr or more with changes')
-  if (!/senior|lead|head/i.test(rmDesignation)) out.push('Edits by RMs below senior level are reviewed')
+  const ticket = lumpsum + sip * 12
+  const r = ROLES[role]
+  if (ticket > r.proposalLimit) out.push(`${formatCompactINR(ticket)} (lump sum plus a year of SIP) is above the ${formatCompactINR(r.proposalLimit)} an ${r.label} can send on their own`)
   return out
 }
 
@@ -79,7 +79,6 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
   const [sip, setSip] = useState(initialSip ?? 50000)
   const first = client.name.split(' ')[0]
   const [note, setNote] = useState(`${first}, here’s your plan, set up for your ${client.riskProfile} profile. Take a look and tell me what you think.`)
-  const [saving, setSaving] = useState(false)
 
   const total = lines.reduce((s, l) => s + l.weight, 0)
   const diffs = useMemo(() => differencesOf(lines), [lines])
@@ -93,7 +92,8 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
   }
   const against = lines.filter((l) => l.weight > 0 && conflictsOf(l.productId).length > 0)
   const valid = total === 100 && (lumpsum > 0 || sip > 0)
-  const ic = icReasons({ lines, modelId, profileModelId: defaultModelFor(client).id, lumpsum, rmDesignation: profile.designation })
+  const ic = icReasons({ lines, modelId, profileModelId: defaultModelFor(client).id, lumpsum, sip, role: profile.role })
+  const [step, setStep] = useState<'plan' | 'proposal'>('plan')
 
   const pickModel = (id: string) => {
     setModelId(id)
@@ -125,30 +125,32 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
   const skipHeld = () => skipWhere((id) => heldFunds.has(id), 'Already holds it')
   const skipAgainst = () => skipWhere((id) => conflictsOf(id).length > 0, 'Against their preferences')
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!valid) return
-    setSaving(true)
-    try {
-      const p = await sendProposal({ clientId: client.id, modelId, goalId: goalId === 'none' ? undefined : goalId, lines, lumpsum, sip, note: note.trim(), differences: diffs, icReasons: ic.length ? ic : undefined })
-      toast.success(ic.length ? `${p.ref} sent to the Investment Committee. It goes to ${first} once approved.` : `${p.ref} sent. ${first} sees it as “Ready to review” in the app.`)
-      onClose()
-    } catch {
-      toast.error('Couldn’t send the proposal. Try again.')
-    } finally {
-      setSaving(false)
-    }
+    if (valid) setStep('proposal')
   }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-3xl" onFocusOutside={(e) => e.preventDefault()}>
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-3xl" onFocusOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>Tailor a model portfolio</DialogTitle>
+          <DialogTitle>{step === 'plan' ? 'Model portfolio plan' : 'Proposal'}</DialogTitle>
           <DialogDescription>
-            For {client.name}. Change weights, skip or add funds; the client reviews and accepts with an OTP.
+            {step === 'plan'
+              ? `Step 1 of 2. For ${client.name}: the model for their risk profile. Any change from it goes to the Investment Committee.`
+              : `Step 2 of 2. Today’s portfolio against the plan, and every action to get there. ${first} reviews and accepts with an OTP.`}
           </DialogDescription>
         </DialogHeader>
+        {step === 'proposal' ? (
+          <ProposalReview
+            ctx={ctx}
+            draft={{ modelId, goalId: goalId === 'none' ? undefined : goalId, lines, lumpsum, sip, note: note.trim(), differences: diffs }}
+            planIc={ic}
+            goals={goals}
+            onBack={() => setStep('plan')}
+            onDone={onClose}
+          />
+        ) : (
 
         <form onSubmit={submit} className="space-y-4" noValidate>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -275,7 +277,7 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
               <div className="flex items-start gap-1.5 rounded-md bg-caution-100 px-3 py-2 text-xs text-caution-1000">
                 <TriangleAlert className="mt-px size-3.5 shrink-0" />
                 <span>
-                  This goes to the Investment Committee for approval first: {ic.join('; ')}.
+                  Changed from the model, so the proposal goes to the Investment Committee and can’t be downloaded or sent to the app until it’s approved: {ic.join('; ')}.
                 </span>
               </div>
             )}
@@ -326,12 +328,13 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!valid || saving}>
-              {saving ? <Loader2 className="animate-spin" /> : <Send />}
-              {ic.length ? 'Send for IC approval' : 'Send to the app'}
+            <Button type="submit" disabled={!valid}>
+              Generate proposal
+              <ArrowRight />
             </Button>
           </DialogFooter>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   )

@@ -21,8 +21,8 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/hooks/useAuth'
 import { formatDate, formatMobile, initials } from '@/lib/format'
 import { PROFILE_NODE } from '@/lib/navigation'
+import { ROLES } from '@/lib/roles'
 
-const ROLE_LABEL = { admin: 'Admin', rm: 'Relationship Manager' } as const
 
 export function ProfilePage() {
   const { profile } = useAuth()
@@ -69,7 +69,7 @@ export function ProfilePage() {
             <p className="text-sm text-muted-foreground">{profile.designation}</p>
           </div>
           <Badge variant="secondary" className="ml-auto">
-            {ROLE_LABEL[profile.role]}
+            {ROLES[profile.role].label}
           </Badge>
         </CardHeader>
         <CardContent>
@@ -88,6 +88,10 @@ export function ProfilePage() {
               </div>
             ))}
           </dl>
+          <div className="mt-6 border-t pt-4">
+            <p className="text-xs text-muted-foreground">What your role allows</p>
+            <p className="mt-1 text-sm">{ROLES[profile.role].summary}</p>
+          </div>
         </CardContent>
       </Card>
 

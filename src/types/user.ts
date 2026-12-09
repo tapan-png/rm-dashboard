@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'rm'
+export type UserRole = 'associate-rm' | 'rm' | 'senior-rm' | 'admin'
 
 export interface RmProfile {
   id: string

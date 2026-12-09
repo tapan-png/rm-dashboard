@@ -24,6 +24,7 @@ import { UserMenu } from '@/components/layout/UserMenu'
 import { useAuth } from '@/hooks/useAuth'
 import { dashboardFor } from '@/lib/dashboards'
 import { NAV_SECTIONS, isNodeActive } from '@/lib/navigation'
+import { isAdmin } from '@/lib/roles'
 import type { NavNode } from '@/types/navigation'
 
 export function AppSidebar() {
@@ -58,7 +59,7 @@ export function AppSidebar() {
         )}
         {!cms && NAV_SECTIONS.map((section) => {
           // Admin-only modules and pages are hidden from RMs
-          const allowed = (n: NavNode): boolean => !n.adminOnly || profile.role === 'admin'
+          const allowed = (n: NavNode): boolean => !n.adminOnly || isAdmin(profile.role)
           const prune = (n: NavNode): NavNode => (n.children ? { ...n, children: n.children.filter(allowed).map(prune) } : n)
           const items = section.items.filter(allowed).map(prune)
           if (items.length === 0) return null

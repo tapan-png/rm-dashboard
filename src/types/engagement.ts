@@ -101,6 +101,47 @@ export interface ProposalLine {
   reason?: string
 }
 
+export type ProposalActionKind = 'hold' | 'buy' | 'sell' | 'switch' | 'sip' | 'stp' | 'swp'
+
+export const ACTION_LABEL: Record<ProposalActionKind, string> = {
+  hold: 'Hold',
+  buy: 'Buy',
+  sell: 'Sell',
+  switch: 'Switch',
+  sip: 'Start SIP',
+  stp: 'STP',
+  swp: 'SWP',
+}
+
+/** One step in a proposal: what happens to a fund, and the RM's note on why */
+export interface ProposalAction {
+  id: string
+  kind: ProposalActionKind
+  /** The fund the action is on (for a switch or STP, the one money leaves) */
+  name: string
+  productId?: string
+  /** Switch and STP: where the money goes */
+  toName?: string
+  toProductId?: string
+  /** ₹: the value held (hold), the one-off amount, or the monthly amount (SIP, STP, SWP) */
+  amount: number
+  /** SIP, STP and SWP: how many months; open-ended when missing */
+  months?: number
+  /** SWP: first withdrawal, ISO date */
+  startsOn?: string
+  /** Written by Billions from the data; the RM can rewrite it */
+  note: string
+  /** Added by the RM, not generated from the model */
+  manual?: boolean
+}
+
+/** Allocation snapshot for the proposal: % by asset class, and the equity's market-cap split */
+export interface AllocationSnapshot {
+  buckets: Record<string, number>
+  caps: Record<string, number>
+  total: number
+}
+
 export interface Proposal {
   id: string
   ref: string
@@ -125,4 +166,8 @@ export interface Proposal {
   /** Why the plan needs the Investment Committee's approval before it goes to the client */
   icReasons?: string[]
   icNote?: string
+  /** The steps to get from today's portfolio to the plan */
+  actions?: ProposalAction[]
+  before?: AllocationSnapshot
+  after?: AllocationSnapshot
 }

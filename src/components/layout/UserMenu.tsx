@@ -1,20 +1,26 @@
 import { useNavigate } from 'react-router-dom'
-import { ChevronsUpDown, LogOut, UserRound } from 'lucide-react'
-import { signOut } from '@/api/auth'
+import { ChevronsUpDown, LogOut, UserCog, UserRound } from 'lucide-react'
+import { toast } from 'sonner'
+import { signOut, switchRole } from '@/api/auth'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar'
 import { useAuth } from '@/hooks/useAuth'
 import { initials } from '@/lib/format'
-
-const ROLE_LABEL = { admin: 'Admin', rm: 'Relationship Manager' } as const
+import { ROLE_ORDER, ROLES } from '@/lib/roles'
+import type { UserRole } from '@/types/user'
 
 /** The RM's chip at the bottom of the sidebar, with profile and log out. */
 export function UserMenu() {
@@ -39,7 +45,7 @@ export function UserMenu() {
               </Avatar>
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className="truncate text-sm font-medium">{profile.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{ROLE_LABEL[profile.role]}</span>
+                <span className="truncate text-xs text-muted-foreground">{ROLES[profile.role].label}</span>
               </span>
               <ChevronsUpDown className="ml-auto size-4" />
             </SidebarMenuButton>
@@ -54,6 +60,29 @@ export function UserMenu() {
               <UserRound />
               My profile
             </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <UserCog />
+                View as (demo)
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-44">
+                <DropdownMenuRadioGroup
+                  value={profile.role}
+                  onValueChange={(v) => {
+                    const p = switchRole(v as UserRole)
+                    toast.success(`Now viewing as ${ROLES[p.role].label}.`)
+                    // Admin-only pages aren't open to the other roles
+                    if (!ROLES[p.role].admin && /\/(customers\/all|user-management)/.test(location.hash)) navigate('/')
+                  }}
+                >
+                  {ROLE_ORDER.map((r) => (
+                    <DropdownMenuRadioItem key={r} value={r}>
+                      {ROLES[r].label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={handleSignOut}>
               <LogOut />

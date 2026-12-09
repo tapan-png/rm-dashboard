@@ -1,13 +1,17 @@
 import { useState } from 'react'
 import { format, parseISO } from 'date-fns'
-import { FlaskConical, Loader2, Undo2 } from 'lucide-react'
+import { Download, FlaskConical, Loader2, Lock, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { icDecision, modelById, withdrawProposal } from '@/api/customers'
+import { customerById } from '@/api/customerStore'
 import { acceptProposal } from '@/api/modelPortfolio'
+import { useAuth } from '@/hooks/useAuth'
+import { downloadBlob } from '@/lib/pdf'
+import { proposalPdf } from './proposalPdf'
 import { Button } from '@/components/ui/button'
 import { formatCompactINR } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { PROPOSAL_STATUS_LABEL, type Proposal } from '@/types/engagement'
+import { ACTION_LABEL, PROPOSAL_STATUS_LABEL, type Proposal } from '@/types/engagement'
 
 const STATUS_STYLE: Record<Proposal['status'], string> = {
   draft: 'bg-muted text-muted-foreground',
@@ -23,7 +27,17 @@ const STATUS_STYLE: Record<Proposal['status'], string> = {
 
 export function ProposalRow({ p, onChange }: { p: Proposal; onChange: () => void }) {
   const [busy, setBusy] = useState(false)
+  const { profile } = useAuth()
   const changed = p.lines.filter((l) => l.weight !== l.modelWeight).length
+  // Only proposals the client can see (straight away or after the IC) can be downloaded
+  const canDownload = !!p.actions && !!p.before && !!p.after && ['sent', 'viewed', 'accepted', 'declined', 'expired'].includes(p.status)
+  const download = () => {
+    const name = customerById(p.clientId)?.name ?? 'Client'
+    downloadBlob(
+      proposalPdf({ ref: p.ref, clientName: name, rm: { name: profile.name, designation: profile.designation, arn: profile.arn, euin: profile.euin }, modelName: modelById(p.modelId)?.name ?? '', lumpsum: p.lumpsum, sip: p.sip, note: p.note, before: p.before!, after: p.after!, actions: p.actions! }),
+      `${p.ref} ${name}.pdf`,
+    )
+  }
   return (
     <li className="rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -43,6 +57,19 @@ export function ProposalRow({ p, onChange }: { p: Proposal; onChange: () => void
       {p.differences.length > 0 && <p className="mt-1 text-xs">{p.differences.join(' · ')}</p>}
       {p.icReasons?.length ? <p className="mt-1 text-xs text-caution-1000">Investment Committee: {p.icReasons.join('; ')}.</p> : null}
       {p.icNote && <p className="text-xs text-muted-foreground">IC note: {p.icNote}</p>}
+      {p.actions && <p className="mt-1 text-xs text-muted-foreground">{p.actions.length} actions: {[...new Set(p.actions.map((a) => ACTION_LABEL[a.kind]))].join(', ')}</p>}
+      {(p.status === 'ic-review' || p.status === 'ic-returned') && (
+        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+          <Lock className="size-3" />
+          Can’t be downloaded or sent to the app until the Investment Committee approves.
+        </p>
+      )}
+      {canDownload && (
+        <Button size="sm" variant="ghost" className="mt-1 mr-1 h-7" onClick={download}>
+          <Download />
+          Download PDF
+        </Button>
+      )}
       {p.status === 'ic-review' && (
         <div className="mt-1 flex gap-1">
           <Button

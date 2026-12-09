@@ -111,103 +111,129 @@ export function ProductShelf({ ctx }: { ctx: ClientCtx }) {
 
   return (
     <Section title="Billions products" description="Each asset class Billions offers: what they already hold, with Billions or elsewhere, and which products suit them. Open one to invest or suggest on the app.">
-      <ul className="divide-y rounded-lg border">
-        {families.map((f) => {
-          const el = eligibility(client, f, summary.netWorth)
-          const held = heldIn(f)
-          const isOpen = open.has(f)
-          const shelf = SHELF_TYPE[f] ? PRODUCTS.filter((p) => p.type === SHELF_TYPE[f]) : []
-          const recs = shelf.filter((p) => recommendation(client, p, el.ok).ok).length
-          return (
-            <li key={f}>
-              <button type="button" onClick={() => toggle(f)} aria-expanded={isOpen} className="flex w-full flex-wrap items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/40">
-                <ChevronDown className={cn('size-4 shrink-0 transition-transform', !isOpen && '-rotate-90')} />
-                <span className="min-w-40 flex-1">
-                  <span className="block text-sm font-medium">{FAMILY[f].label}</span>
-                  <span className="block text-xs text-muted-foreground">{FAMILY[f].how}</span>
-                </span>
-                <span className="text-right text-xs">
-                  {held.billions + held.elsewhere > 0 ? (
-                    <>
-                      <span className="block font-medium tabular-nums">{formatCompactINR(held.billions + held.elsewhere)} in their portfolio</span>
-                      <span className="block text-muted-foreground">
-                        {held.billions ? `${formatCompactINR(held.billions)} with Billions` : 'None with Billions'}
-                        {held.elsewhere ? ` · ${formatCompactINR(held.elsewhere)} elsewhere` : ''}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-muted-foreground">None in their portfolio</span>
-                  )}
-                </span>
-                <span className="w-36 text-right">
-                  {!el.ok ? (
-                    <Badge variant="outline" className="font-normal text-muted-foreground" title={el.why}>
-                      Not eligible
-                    </Badge>
-                  ) : nudges.has(f) ? (
-                    <Badge variant="secondary" className="bg-positive-100 font-normal text-positive-900">
-                      <Sparkles />
-                      Recommended
-                    </Badge>
-                  ) : recs ? (
-                    <span className="text-xs text-muted-foreground">{recs} recommended</span>
-                  ) : null}
-                </span>
-              </button>
-              {isOpen && (
-                <div className="space-y-2 border-t bg-muted/20 px-3 py-3">
-                  {nudges.has(f) && <p className="text-xs text-positive-900">Why: {nudges.get(f)}</p>}
-                  {!el.ok && <p className="text-xs text-muted-foreground">Not eligible: {el.why}.</p>}
-                  {shelf.length > 0 ? (
-                    <ul className="space-y-1.5">
-                      {shelf.map((p) => {
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="text-xs text-muted-foreground">
+            <tr className="border-b">
+              <th className="py-2 text-left font-medium">Product</th>
+              <th className="py-2 pr-3 text-right font-medium">They hold</th>
+              <th className="py-2 pr-3 text-left font-medium">Recommendation</th>
+              <th className="py-2 text-right font-medium">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          {families.map((f) => {
+            const el = eligibility(client, f, summary.netWorth)
+            const held = heldIn(f)
+            const isOpen = open.has(f)
+            const shelf = SHELF_TYPE[f] ? PRODUCTS.filter((p) => p.type === SHELF_TYPE[f]) : []
+            const recs = shelf.filter((p) => recommendation(client, p, el.ok).ok).length
+            const note = nudges.has(f) || !el.ok
+            return (
+              <tbody key={f}>
+                <tr
+                  className="cursor-pointer bg-muted/40 hover:bg-muted"
+                  onClick={() => toggle(f)}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle(f))}
+                  tabIndex={0}
+                  aria-expanded={isOpen}
+                >
+                  <td className="px-2 py-2">
+                    <span className="flex items-center gap-1.5">
+                      <ChevronDown className={cn('size-4 shrink-0 transition-transform', !isOpen && '-rotate-90')} />
+                      <span className="font-medium">{FAMILY[f].label}</span>
+                      <span className="truncate text-xs text-muted-foreground">{FAMILY[f].how}</span>
+                    </span>
+                  </td>
+                  <td className="py-2 pr-3 text-right text-xs">
+                    {held.billions + held.elsewhere > 0 ? (
+                      <>
+                        <span className="block text-sm font-semibold tabular-nums">{formatCompactINR(held.billions + held.elsewhere)}</span>
+                        <span className="block whitespace-nowrap text-muted-foreground tabular-nums">
+                          {held.billions ? `${formatCompactINR(held.billions)} with Billions` : 'None with Billions'}
+                          {held.elsewhere ? ` · ${formatCompactINR(held.elsewhere)} elsewhere` : ''}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">None held</span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-3">
+                    {!el.ok ? (
+                      <Badge variant="outline" className="font-normal text-muted-foreground" title={el.why}>
+                        Not eligible
+                      </Badge>
+                    ) : nudges.has(f) ? (
+                      <Badge variant="secondary" className="bg-positive-100 font-normal text-positive-900">
+                        <Sparkles />
+                        Recommended
+                      </Badge>
+                    ) : recs ? (
+                      <span className="text-xs text-muted-foreground">{recs} recommended</span>
+                    ) : null}
+                  </td>
+                  <td className="py-2 pr-2 text-right">
+                    {FAMILY_LINK[f] && (
+                      <Button asChild size="sm" variant="link" className="h-auto px-0 text-xs" onClick={(e) => e.stopPropagation()}>
+                        <Link to={FAMILY_LINK[f]!} aria-label={`Research ${FAMILY[f].label}`}>
+                          Research
+                          <ExternalLink />
+                        </Link>
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+                {isOpen && note && (
+                  <tr className="border-b border-dashed">
+                    <td colSpan={4} className="py-2 pr-3 pl-7 text-xs">
+                      {nudges.has(f) && <p className="text-positive-900">Why: {nudges.get(f)}</p>}
+                      {!el.ok && <p className="text-muted-foreground">Not eligible: {el.why}.</p>}
+                    </td>
+                  </tr>
+                )}
+                {isOpen &&
+                  (shelf.length > 0
+                    ? shelf.map((p) => {
                         const r = recommendation(client, p, el.ok)
                         const value = portfolio.holdings.filter((h) => h.productId === p.id).reduce((s, h) => s + h.value, 0)
                         return (
-                          <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-2.5 text-sm">
-                            <span className="min-w-48 flex-1">
-                              <span className="font-medium">{p.name}</span>
-                              <span className="block text-xs text-muted-foreground">
+                          <tr key={p.id} className="border-b border-dashed last:border-0 hover:bg-muted/40">
+                            <td className="max-w-80 py-2 pr-3 pl-7">
+                              <span className="block truncate">{p.name}</span>
+                              <span className="block truncate text-xs text-muted-foreground">
                                 {p.house} · {p.category} · {RISK_LABEL[p.risk]} risk · 1Y {p.returns.y1 === null ? '–' : `${p.returns.y1 >= 0 ? '+' : '−'}${formatPct(Math.abs(p.returns.y1))}`}
                               </span>
-                            </span>
-                            {value > 0 && <span className="text-xs font-medium tabular-nums">Holds {formatCompactINR(value)}</span>}
-                            <Badge variant="secondary" className={cn('max-w-72 truncate font-normal', r.ok ? 'bg-positive-100 text-positive-900' : r.why.startsWith('House view: negative') || r.why.startsWith('Against') ? 'bg-negative-100 text-negative-800' : 'bg-muted text-muted-foreground')} title={r.why}>
-                              {r.ok ? 'Recommended' : r.why}
-                            </Badge>
-                            <Button size="sm" variant="outline" disabled={!el.ok || client.kyc === 'pending'} onClick={() => setActing({ product: p, action: 'invest' })}>
-                              <ShoppingBag />
-                              {p.type === 'pms' || p.type === 'private' || p.type === 'cat3' ? 'Check interest' : 'Invest'}
-                            </Button>
-                            <Button size="sm" variant="ghost" disabled={!el.ok} onClick={() => setActing({ product: p, action: 'suggest' })}>
-                              <Lightbulb />
-                              Suggest
-                            </Button>
-                          </li>
+                            </td>
+                            <td className="py-2 pr-3 text-right font-medium tabular-nums">{value > 0 ? formatCompactINR(value) : <span className="font-normal text-muted-foreground">–</span>}</td>
+                            <td className="max-w-64 py-2 pr-3">
+                              <Badge variant="secondary" className={cn('max-w-full truncate font-normal', r.ok ? 'bg-positive-100 text-positive-900' : r.why.startsWith('House view: negative') || r.why.startsWith('Against') ? 'bg-negative-100 text-negative-800' : 'bg-muted text-muted-foreground')} title={r.why}>
+                                {r.ok ? 'Recommended' : r.why}
+                              </Badge>
+                            </td>
+                            <td className="py-2 text-right">
+                              <span className="inline-flex items-center gap-1">
+                                <Button size="sm" variant="outline" disabled={!el.ok || client.kyc === 'pending'} onClick={() => setActing({ product: p, action: 'invest' })}>
+                                  <ShoppingBag />
+                                  {p.type === 'pms' || p.type === 'private' || p.type === 'cat3' ? 'Check interest' : 'Invest'}
+                                </Button>
+                                <Button size="sm" variant="ghost" disabled={!el.ok} onClick={() => setActing({ product: p, action: 'suggest' })}>
+                                  <Lightbulb />
+                                  Suggest
+                                </Button>
+                              </span>
+                            </td>
+                          </tr>
                         )
-                      })}
-                    </ul>
-                  ) : (
-                    <ul className="space-y-1.5">
-                      {(CATALOG[f] ?? []).map((item) => (
+                      })
+                    : (CATALOG[f] ?? []).map((item) => (
                         <CatalogRow key={item.id} client={client} item={item} enabled={el.ok} held={portfolio.holdings.filter((h) => h.name === item.name).reduce((s, h) => s + h.value, 0)} recommended={nudges.has(f)} />
-                      ))}
-                    </ul>
-                  )}
-                  {FAMILY_LINK[f] && (
-                    <Button asChild size="sm" variant="link" className="h-auto px-0">
-                      <Link to={FAMILY_LINK[f]!}>
-                        Research {FAMILY[f].label}
-                        <ExternalLink />
-                      </Link>
-                    </Button>
-                  )}
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+                      )))}
+              </tbody>
+            )
+          })}
+        </table>
+      </div>
       {acting && <ProductActionDialog key={acting.product.id + acting.action} product={acting.product} action={acting.action} client={client} open onOpenChange={(o) => !o && setActing(null)} />}
     </Section>
   )
@@ -219,32 +245,36 @@ function CatalogRow({ client, item, enabled, held, recommended }: { client: Clie
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-2.5 text-sm">
-      <span className="min-w-48 flex-1">
-        <span className="font-medium">{item.name}</span>
-        <span className="block text-xs text-muted-foreground">{item.detail} · bought in the app</span>
-      </span>
-      {held > 0 && <span className="text-xs font-medium tabular-nums">Holds {formatCompactINR(held)}</span>}
-      {recommended && enabled && (
-        <Badge variant="secondary" className="bg-positive-100 font-normal text-positive-900">
-          Recommended
-        </Badge>
-      )}
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={!enabled || busy || sent}
-        onClick={async () => {
-          setBusy(true)
-          await createSuggestion({ clientId: client.id, productId: `catalog:${item.id}`, mode: 'lumpsum', amount: 0, note: `${item.name}, suggested by ${profile.name}` }, profile.name)
-          setBusy(false)
-          setSent(true)
-          toast.success(`Suggested ${item.name} on ${client.name.split(' ')[0]}’s app.`)
-        }}
-      >
-        {busy ? <Loader2 className="animate-spin" /> : <Lightbulb />}
-        {sent ? 'Suggested' : 'Suggest on app'}
-      </Button>
-    </li>
+    <tr className="border-b border-dashed last:border-0 hover:bg-muted/40">
+      <td className="max-w-80 py-2 pr-3 pl-7">
+        <span className="block truncate">{item.name}</span>
+        <span className="block truncate text-xs text-muted-foreground">{item.detail} · bought in the app</span>
+      </td>
+      <td className="py-2 pr-3 text-right font-medium tabular-nums">{held > 0 ? formatCompactINR(held) : <span className="font-normal text-muted-foreground">–</span>}</td>
+      <td className="py-2 pr-3">
+        {recommended && enabled && (
+          <Badge variant="secondary" className="bg-positive-100 font-normal text-positive-900">
+            Recommended
+          </Badge>
+        )}
+      </td>
+      <td className="py-2 text-right">
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!enabled || busy || sent}
+          onClick={async () => {
+            setBusy(true)
+            await createSuggestion({ clientId: client.id, productId: `catalog:${item.id}`, mode: 'lumpsum', amount: 0, note: `${item.name}, suggested by ${profile.name}` }, profile.name)
+            setBusy(false)
+            setSent(true)
+            toast.success(`Suggested ${item.name} on ${client.name.split(' ')[0]}’s app.`)
+          }}
+        >
+          {busy ? <Loader2 className="animate-spin" /> : <Lightbulb />}
+          {sent ? 'Suggested' : 'Suggest on app'}
+        </Button>
+      </td>
+    </tr>
   )
 }

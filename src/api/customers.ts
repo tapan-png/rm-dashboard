@@ -286,6 +286,9 @@ export interface NewProposal {
   sip: number
   note: string
   differences: string[]
+  actions?: Proposal['actions']
+  before?: Proposal['before']
+  after?: Proposal['after']
 }
 
 let propSeq = Number(read<number>('rm-dashboard:proposal-seq', 1100))

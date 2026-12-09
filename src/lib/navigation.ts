@@ -344,7 +344,7 @@ export const NAV_SECTIONS: NavSection[] = [
         adminOnly: true,
         description: 'Manage who can use the platform and what they can do.',
         planned: [
-          'Users with their role: Admin, Team lead, RM or Research',
+          'Users with their role: Associate RM, RM, Senior RM or Admin',
           'Invite, deactivate and change roles',
           'Assign customers to RMs',
         ],
