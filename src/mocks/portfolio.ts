@@ -79,7 +79,10 @@ function holding(
   extra: Partial<PortfolioHolding> = {},
 ): PortfolioHolding {
   const years = extra.since ? (TODAY.getTime() - new Date(extra.since).getTime()) / 3.156e10 : 0.6 + rnd() * 5
-  const [lo, hi] = RETURN[assetClass]
+  // Funds on the shelf return close to their own 3-year record; everything else by asset class
+  const shelf = extra.productId ? PRODUCTS.find((p) => p.id === extra.productId) : undefined
+  const record = shelf?.returns.y3 ?? shelf?.returns.y1 ?? shelf?.returns.sinceLaunch
+  const [lo, hi] = record !== undefined && record !== null ? [record - 3, record + 3] : RETURN[assetClass]
   const xirr = +(lo + rnd() * (hi - lo)).toFixed(1)
   const invested = assetClass === 'cash' ? value : roundTo(value / Math.pow(1 + xirr / 100, years), 100)
   const product = extra.productId ? PRODUCTS.find((p) => p.id === extra.productId) : undefined

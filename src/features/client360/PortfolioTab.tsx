@@ -11,12 +11,14 @@ import { byBucket, CAP_LABEL, equitySplit, type CapBucket } from '@/features/cus
 import { ASSET_CLASS_LABEL, ASSET_CLASS_ORDER, BUCKET_LABEL, BUCKET_ORDER, type LinkedAccount, type PortfolioHolding } from '@/types/portfolio'
 import type { ClientCtx } from './Client360'
 import { BUCKET_COLOR, Empty, Section } from './bits'
+import { HoldingSheet } from './HoldingSheet'
 
 type Scope = 'all' | 'billions' | 'external'
 
 export function PortfolioTab(ctx: ClientCtx) {
   const { portfolio, summary } = ctx
   const [scope, setScope] = useState<Scope>(summary.billions ? 'all' : 'external')
+  const [openHolding, setOpenHolding] = useState<PortfolioHolding | null>(null)
   const holdings = portfolio.holdings.filter((h) => scope === 'all' || (scope === 'billions' ? h.source === 'billions' : h.source !== 'billions'))
   const total = holdings.reduce((s, h) => s + h.value, 0)
 
@@ -76,13 +78,14 @@ export function PortfolioTab(ctx: ClientCtx) {
         <div className="space-y-4">{scope !== 'billions' ? <Tracking ctx={ctx} /> : <BillionsNote ctx={ctx} />}</div>
       </div>
 
-      <Section title="Holdings" description={`${holdings.length} holdings, grouped by asset class, largest first. Click an amount to sort within that class.`}>
+      <Section title="Holdings" description={`${holdings.length} holdings, grouped by asset class, largest first. Click an amount to sort within that class, or a holding for its details.`}>
         {holdings.length === 0 ? (
           <Empty>{scope === 'billions' ? 'Nothing invested through Billions yet.' : 'No external assets tracked yet.'}</Empty>
         ) : (
-          <HoldingsTable holdings={holdings} total={total} />
+          <HoldingsTable holdings={holdings} total={total} onOpen={setOpenHolding} />
         )}
       </Section>
+      <HoldingSheet holding={openHolding} clientId={ctx.client.id} now={ctx.now} onClose={() => setOpenHolding(null)} />
     </div>
   )
 }
@@ -140,7 +143,7 @@ function SortBtn({ k, sort, label, onSort, children }: { k: SortKey; sort: Sort;
  * Holdings grouped by asset class, largest allocation first. Each amount in a
  * group's header row sorts that group only, highest or lowest first.
  */
-function HoldingsTable({ holdings, total }: { holdings: PortfolioHolding[]; total: number }) {
+function HoldingsTable({ holdings, total, onOpen }: { holdings: PortfolioHolding[]; total: number; onOpen: (h: PortfolioHolding) => void }) {
   const [open, setOpen] = useState<Set<string>>(new Set(ASSET_CLASS_ORDER))
   const [sorts, setSorts] = useState<Record<string, Sort>>({})
   const groups = ASSET_CLASS_ORDER.map((cls) => {
@@ -208,7 +211,14 @@ function HoldingsTable({ holdings, total }: { holdings: PortfolioHolding[]; tota
                   const gain = h.value - h.invested
                   const noCost = h.assetClass === 'cash' || h.source === 'manual'
                   return (
-                    <tr key={h.id} className="border-b border-dashed last:border-0">
+                    <tr
+                      key={h.id}
+                      className="cursor-pointer border-b border-dashed last:border-0 hover:bg-muted/40"
+                      onClick={() => onOpen(h)}
+                      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(h))}
+                      tabIndex={0}
+                      aria-label={`${h.name}: open details`}
+                    >
                       <td className="max-w-72 py-2 pr-3 pl-7">
                         <span className="flex items-center gap-2">
                           <span className="truncate">{h.name}</span>
