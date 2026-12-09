@@ -23,6 +23,7 @@ const ClientsPage = lazy(() => import('@/pages/ClientsPage').then((m) => ({ defa
 const LeadsPage = lazy(() => import('@/pages/LeadsPage').then((m) => ({ default: m.LeadsPage })))
 const AllCustomersPage = lazy(() => import('@/pages/AllCustomersPage').then((m) => ({ default: m.AllCustomersPage })))
 const Client360Page = lazy(() => import('@/pages/Client360Page').then((m) => ({ default: m.Client360Page })))
+const MfPortfolioPage = lazy(() => import('@/pages/MfPortfolioPage').then((m) => ({ default: m.MfPortfolioPage })))
 const SipsPage = lazy(() => import('@/pages/SipsPage').then((m) => ({ default: m.SipsPage })))
 
 function PageSkeleton() {
@@ -53,6 +54,11 @@ const BUILT_PAGES: Record<string, ReactNode> = {
   'orders-bulk': (
     <Suspense fallback={<PageSkeleton />}>
       <BulkOrdersPage />
+    </Suspense>
+  ),
+  'mf-portfolio': (
+    <Suspense fallback={<PageSkeleton />}>
+      <MfPortfolioPage />
     </Suspense>
   ),
   'orders-sips': (
