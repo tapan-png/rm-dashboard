@@ -29,7 +29,7 @@ export function NotificationsMenu() {
         <Button variant="ghost" size="icon" aria-label={`Notifications${soon ? `: ${soon} need attention` : ''}`} className="relative">
           <Bell />
           {soon > 0 && (
-            <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-destructive text-[0.625rem] font-semibold text-primary-foreground">
+            <span className="absolute -top-1 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.625rem] font-semibold text-primary-foreground ring-2 ring-background">
               {soon}
             </span>
           )}
