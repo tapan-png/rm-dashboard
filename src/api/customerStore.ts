@@ -15,6 +15,12 @@ export const KEYS = {
   nudges: 'rm-dashboard:nudges',
   proposals: 'rm-dashboard:proposals',
   assignments: 'rm-dashboard:assignments',
+  goals: 'rm-dashboard:goals',
+  callsBooked: 'rm-dashboard:calls-booked',
+  profiles: 'rm-dashboard:profiles',
+  risk: 'rm-dashboard:risk-profiles',
+  reports: 'rm-dashboard:reports',
+  meetingNotes: 'rm-dashboard:meeting-notes',
 }
 
 export function read<T>(key: string, fallback: T): T {

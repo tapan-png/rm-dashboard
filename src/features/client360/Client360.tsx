@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { formatDistanceToNowStrict } from 'date-fns'
-import { ArrowLeft, CalendarPlus, MessageCircle, PhoneCall, UsersRound } from 'lucide-react'
+import { differenceInMonths, formatDistanceToNowStrict } from 'date-fns'
+import { ArrowLeft, CalendarPlus, Mail, MessageCircle, PhoneCall, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { getPortfolio, householdOf, markContacted, subscribeCustomers, type Portfolio } from '@/api/customers'
 import { customerById, ME } from '@/api/customerStore'
 import { rmName } from '@/mocks/team'
+import { AUTO_ASSIGN_THRESHOLD } from '@/mocks/appFlows'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -24,6 +25,7 @@ import { OverviewTab } from './OverviewTab'
 import { PortfolioTab } from './PortfolioTab'
 import { ProductsTab } from './ProductsTab'
 import { ProfileTab } from './ProfileTab'
+import { ReportsTab } from './reports/ReportsTab'
 import { SipsOrdersTab } from './SipsOrdersTab'
 
 const TABS = [
@@ -34,6 +36,7 @@ const TABS = [
   { id: 'orders', label: 'SIPs & orders' },
   { id: 'goals', label: 'Goals' },
   { id: 'activity', label: 'Activity' },
+  { id: 'reports', label: 'Reports' },
   { id: 'profile', label: 'Profile' },
 ] as const
 
@@ -154,6 +157,7 @@ function TabBody({ tab, ctx }: { tab: TabId; ctx: ClientCtx }) {
       {tab === 'orders' && <SipsOrdersTab {...ctx} />}
       {tab === 'goals' && <GoalsTab {...ctx} />}
       {tab === 'activity' && <ActivityTab {...ctx} />}
+      {tab === 'reports' && <ReportsTab {...ctx} />}
       {tab === 'profile' && <ProfileTab {...ctx} />}
     </TabsContent>
   )
@@ -198,6 +202,8 @@ function Header({ client: c, summary: s }: { client: Client; summary: CustomerSu
             {c.rmId !== ME && <span className="font-medium text-caution-1000">{c.rmId ? `Looked after by ${rmName(c.rmId)}` : 'No RM yet'}</span>}
             <span>
               {ASSIGNED_BY_LABEL[c.assignedBy]} on {new Date(c.assignedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+              {c.assignedBy === 'auto' && (s.netWorth >= AUTO_ASSIGN_THRESHOLD ? `, when they crossed ${formatCompactINR(AUTO_ASSIGN_THRESHOLD)} on Billions` : ', by city')}
+              {c.joinedAt && c.assignedAt > c.joinedAt && c.stage === 'client' && differenceInMonths(new Date(c.assignedAt), new Date(c.joinedAt)) >= 3 && ' · invested on their own before that'}
             </span>
             <span>{s.lastContact ? `Last spoke ${formatDistanceToNowStrict(s.lastContact, { addSuffix: true })}` : 'You haven’t spoken yet'}</span>
             {s.lastActive && <span>In the app {formatDistanceToNowStrict(new Date(s.lastActive.at), { addSuffix: true })}</span>}
@@ -214,6 +220,12 @@ function Header({ client: c, summary: s }: { client: Client; summary: CustomerSu
             <a href={`https://wa.me/91${c.mobile}`} target="_blank" rel="noreferrer">
               <MessageCircle />
               WhatsApp
+            </a>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <a href={`mailto:${c.email}`}>
+              <Mail />
+              Email
             </a>
           </Button>
           <Button asChild size="sm" variant="outline">

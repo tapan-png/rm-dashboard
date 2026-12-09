@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { formatCompactINR } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { eligibility, FAMILY, FAMILY_LINK, FAMILY_ORDER, nudgesFor, type ProductFamily } from '@/features/customers/insights'
-import { defaultModelFor, productName, TAILOR_THRESHOLD } from '@/mocks/engagement'
+import { defaultModelFor, productName } from '@/mocks/engagement'
 import { PRODUCTS } from '@/mocks/products'
 import { PROPOSAL_STATUS_LABEL, type Proposal } from '@/types/engagement'
 import type { ProductType } from '@/types/product'
@@ -30,17 +30,16 @@ export function ProductsTab(ctx: ClientCtx) {
   const model = defaultModelFor(client)
   const open = proposals.find((p) => p.status === 'sent' || p.status === 'viewed')
   const accepted = proposals.find((p) => p.status === 'accepted')
-  const canTailor = client.aum >= TAILOR_THRESHOLD || summary.netWorth >= TAILOR_THRESHOLD
 
   return (
     <div className="space-y-4">
       <Section
         title="Model portfolio"
-        description="Billions Allocate: a ready mix of mutual funds and SIFs for the client’s risk profile. Above ₹1 Cr you can tailor it before sending."
+        description="Billions Allocate: a ready mix of mutual funds and SIFs for the client’s risk profile. Tailor it before sending, for any client."
         action={
           <Button size="sm" onClick={() => setTailoring(true)} disabled={client.kyc === 'pending'}>
             <Wand2 />
-            {canTailor ? 'Tailor and send' : 'Send model plan'}
+            Tailor and send
           </Button>
         }
       >

@@ -6,6 +6,7 @@
 import { addDays, format } from 'date-fns'
 import { allCustomers, change, customerById, KEYS, ME, myCustomers, read, write } from '@/api/customerStore'
 import { FAMILY_OFFICES, HOUSEHOLDS } from '@/mocks/clients'
+import { CALL_REQUESTS, INCOMPLETE_FLOWS } from '@/mocks/appFlows'
 import { ACTIVITY, GOALS, MOCK_PROPOSALS, MODELS } from '@/mocks/engagement'
 import { aumHistory, HOLDINGS, LINKED_ACCOUNTS } from '@/mocks/portfolio'
 import type { Client, LeadInfo, LeadSource } from '@/types/client'
@@ -14,6 +15,11 @@ export { allCustomers, customerById, myCustomers, subscribeCustomers } from '@/a
 import type { AppActivity, Goal, ModelPortfolio, Proposal, ProposalLine } from '@/types/engagement'
 import { PROPOSAL_DAYS } from '@/types/engagement'
 import type { AumPoint, LinkedAccount, PortfolioHolding } from '@/types/portfolio'
+import type { ClientProfile, Nominee, PendingChange, RiskRecord } from '@/types/profile'
+import type { PortfolioReport, StatementLog } from '@/types/reports'
+import type { MeetingNote } from '@/features/client360/meetings'
+import { baseProfile } from '@/mocks/profiles'
+import { BROAD_PROFILE, levelOf, scoreOf } from '@/features/client360/risk'
 
 const delay = () => new Promise((r) => setTimeout(r, 200 + Math.random() * 200))
 const today = () => format(new Date(), 'yyyy-MM-dd')
@@ -160,8 +166,57 @@ export async function getPortfolio(c: Client): Promise<Portfolio> {
 /* ---------- Activity, goals, notes ---------- */
 
 export const activityOf = (clientId: string): AppActivity[] => ACTIVITY.filter((a) => a.clientId === clientId)
-export const goalsOf = (clientId: string): Goal[] => GOALS.filter((g) => g.clientId === clientId)
+/* ---------- Goals: from the app, plus ones the RM adds or edits ---------- */
+
+interface GoalChanges {
+  added: Goal[]
+  edited: Record<string, Partial<Goal>>
+  removed: string[]
+}
+const goalChanges = () => read<GoalChanges>(KEYS.goals, { added: [], edited: {}, removed: [] })
+
+export const goalsOf = (clientId: string): Goal[] => {
+  const ch = goalChanges()
+  return [...GOALS, ...ch.added]
+    .filter((g) => g.clientId === clientId && !ch.removed.includes(g.id))
+    .map((g) => ({ ...g, ...ch.edited[g.id] }))
+}
+
+export async function saveGoal(goal: Omit<Goal, 'id'> & { id?: string }): Promise<Goal> {
+  await delay()
+  const ch = goalChanges()
+  if (goal.id) {
+    ch.edited[goal.id] = { ...ch.edited[goal.id], ...goal }
+    write(KEYS.goals, ch)
+    return { ...goal, id: goal.id } as Goal
+  }
+  const created: Goal = { ...goal, id: `g-${crypto.randomUUID().slice(0, 8)}` }
+  ch.added.push(created)
+  write(KEYS.goals, ch)
+  return created
+}
+
+export async function removeGoal(id: string): Promise<void> {
+  await delay()
+  const ch = goalChanges()
+  ch.removed.push(id)
+  write(KEYS.goals, ch)
+}
 export const ALL_ACTIVITY = ACTIVITY
+
+/** Flows the customer started in the app and hasn't finished */
+export const incompleteFlowsOf = (clientId: string) => INCOMPLETE_FLOWS.filter((f) => f.clientId === clientId)
+
+/** Calls the customer asked for from the app that the RM hasn't booked yet */
+export const callRequestsOf = (clientId: string) => {
+  const booked = read<string[]>(KEYS.callsBooked, [])
+  return CALL_REQUESTS.filter((r) => r.clientId === clientId && !booked.includes(r.id))
+}
+
+export async function markCallBooked(id: string): Promise<void> {
+  await delay()
+  write(KEYS.callsBooked, [...read<string[]>(KEYS.callsBooked, []), id])
+}
 
 export interface Note {
   id: string
@@ -181,13 +236,14 @@ export async function addNote(clientId: string, text: string, by: string): Promi
 }
 
 /** Nudges sent to the customer's app: link accounts, renew AA consent, finish KYC, review risk profile */
-export type NudgeKind = 'track-assets' | 'renew-consent' | 'finish-kyc' | 'risk-profile'
+export type NudgeKind = 'track-assets' | 'renew-consent' | 'finish-kyc' | 'risk-profile' | 'finish-flow'
 
 export const NUDGE_TEXT: Record<NudgeKind, string> = {
   'track-assets': 'Track all your assets in one place',
   'renew-consent': 'Renew Account Aggregator consent',
   'finish-kyc': 'Finish your KYC',
   'risk-profile': 'Update your risk profile',
+  'finish-flow': 'Pick up where you left off',
 }
 
 export const nudgesOf = (clientId: string) => read<{ clientId: string; kind: NudgeKind; at: string }[]>(KEYS.nudges, []).filter((n) => n.clientId === clientId)
@@ -260,4 +316,144 @@ export async function withdrawProposal(id: string): Promise<void> {
   const all = read<Record<string, Partial<Proposal>>>(KEYS.proposals + '-changes', {})
   all[id] = { status: 'withdrawn', updatedAt: new Date().toISOString() }
   write(KEYS.proposals + '-changes', all)
+}
+
+/* ---------- Profile details and risk profile ---------- */
+
+interface ProfileOverride {
+  fields?: Partial<Omit<ClientProfile, 'risk' | 'nominees'>>
+  nominees?: Nominee[]
+  risk?: RiskRecord
+  pending?: PendingChange[]
+}
+
+const profileOverrides = () => read<Record<string, ProfileOverride>>(KEYS.profiles, {})
+
+/** The profile as the app shows it, with changes made here applied */
+export function profileOf(c: Client): ClientProfile & { pending: PendingChange[] } {
+  const base = baseProfile(c)
+  const o = profileOverrides()[c.id] ?? {}
+  return { ...base, ...o.fields, nominees: o.nominees ?? base.nominees, risk: o.risk ?? base.risk, pending: o.pending ?? [] }
+}
+
+function saveOverride(clientId: string, fn: (o: ProfileOverride) => ProfileOverride) {
+  const all = profileOverrides()
+  all[clientId] = fn(all[clientId] ?? {})
+  write(KEYS.profiles, all)
+}
+
+/** Changes that apply straight away (display name, anniversary, address before demat, and so on) */
+export async function updateProfile(clientId: string, fields: ProfileOverride['fields']): Promise<void> {
+  await delay()
+  saveOverride(clientId, (o) => ({ ...o, fields: { ...o.fields, ...fields } }))
+}
+
+/** Changes the client must confirm in the app, or that Dhan support makes */
+export async function requestProfileChange(clientId: string, change: Omit<PendingChange, 'at'>): Promise<void> {
+  await delay()
+  saveOverride(clientId, (o) => ({ ...o, pending: [...(o.pending ?? []).filter((p) => p.field !== change.field), { ...change, at: new Date().toISOString() }] }))
+}
+
+/** Demo only: the client confirms, or support finishes, a pending change */
+export async function completeProfileChange(clientId: string, field: string): Promise<void> {
+  await delay()
+  const p = (profileOverrides()[clientId]?.pending ?? []).find((x) => x.field === field)
+  // Mobile and email live on the customer record itself
+  if (p && field === 'mobile') change(clientId, { mobile: p.value.replace(/\D/g, '').slice(-10) })
+  if (p && field === 'email') change(clientId, { email: p.value })
+  if (p && (field === 'mobile' || field === 'email')) {
+    saveOverride(clientId, (o) => ({ ...o, pending: (o.pending ?? []).filter((x) => x.field !== field) }))
+    return
+  }
+  saveOverride(clientId, (o) => {
+    const p = (o.pending ?? []).find((x) => x.field === field)
+    const value = field === 'address' && p ? { ...baseProfile(customerById(clientId)!).address, ...o.fields?.address, line1: p.value } : p?.value
+    return { ...o, pending: (o.pending ?? []).filter((x) => x.field !== field), fields: p ? { ...o.fields, [field]: value } : o.fields }
+  })
+}
+
+export async function cancelProfileChange(clientId: string, field: string): Promise<void> {
+  await delay()
+  saveOverride(clientId, (o) => ({ ...o, pending: (o.pending ?? []).filter((x) => x.field !== field) }))
+}
+
+/** Nominee changes reach the depository in 2–3 working days; shown at once here */
+export async function saveNominees(clientId: string, nominees: Nominee[]): Promise<void> {
+  await delay()
+  if (nominees.length > 3) throw new Error('Up to 3 nominees.')
+  if (nominees.length && nominees.reduce((s, n) => s + n.share, 0) !== 100) throw new Error('Shares must add up to 100%.')
+  saveOverride(clientId, (o) => ({ ...o, nominees }))
+}
+
+/** Saves a risk profile filled in with the client; the client's broad profile follows it */
+export async function saveRiskProfile(clientId: string, answers: number[]): Promise<RiskRecord> {
+  await delay()
+  const level = levelOf(scoreOf(answers))
+  const risk: RiskRecord = { level, answers, assessedAt: format(new Date(), 'yyyy-MM-dd'), by: 'rm' }
+  saveOverride(clientId, (o) => ({ ...o, risk }))
+  change(clientId, { riskProfile: BROAD_PROFILE[level] })
+  return risk
+}
+
+/* ---------- Reports ---------- */
+
+interface ReportStore {
+  statements: StatementLog[]
+  reports: PortfolioReport[]
+}
+const reportStore = () => read<ReportStore>(KEYS.reports, { statements: [], reports: [] })
+
+export const statementLogOf = (clientId: string) => reportStore().statements.filter((s) => s.clientId === clientId).sort((a, b) => b.at.localeCompare(a.at))
+
+export async function logStatement(entry: Omit<StatementLog, 'id' | 'at'>): Promise<void> {
+  await delay()
+  const st = reportStore()
+  st.statements.push({ ...entry, id: crypto.randomUUID(), at: new Date().toISOString() })
+  write(KEYS.reports, st)
+}
+
+export const reportsOf = (clientId: string) => reportStore().reports.filter((r) => r.clientId === clientId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+
+export async function saveReport(r: Omit<PortfolioReport, 'id' | 'createdAt'>): Promise<PortfolioReport> {
+  await delay()
+  const st = reportStore()
+  const created: PortfolioReport = { ...r, id: crypto.randomUUID(), createdAt: new Date().toISOString() }
+  st.reports.push(created)
+  write(KEYS.reports, st)
+  return created
+}
+
+export async function updateReport(id: string, patch: Partial<PortfolioReport>): Promise<void> {
+  await delay()
+  const st = reportStore()
+  st.reports = st.reports.map((r) => (r.id === id ? { ...r, ...patch } : r))
+  write(KEYS.reports, st)
+}
+
+export async function deleteReport(id: string): Promise<void> {
+  await delay()
+  const st = reportStore()
+  st.reports = st.reports.filter((r) => r.id !== id)
+  write(KEYS.reports, st)
+}
+
+/* ---------- Meeting notes shown in the client's app ---------- */
+
+export const meetingNotesOf = (clientId: string) => read<MeetingNote[]>(KEYS.meetingNotes, []).filter((n) => n.clientId === clientId).sort((a, b) => b.at.localeCompare(a.at))
+
+/** Saves the notes; sharing puts the summary and to-dos on the RM page in the client's app */
+export async function saveMeetingNote(note: Omit<MeetingNote, 'updatedAt'>): Promise<MeetingNote> {
+  await delay()
+  const all = read<MeetingNote[]>(KEYS.meetingNotes, []).filter((n) => n.id !== note.id)
+  const saved = { ...note, updatedAt: new Date().toISOString() }
+  write(KEYS.meetingNotes, [...all, saved])
+  return saved
+}
+
+export async function setActionItemDone(noteId: string, itemId: string, done: boolean): Promise<void> {
+  await delay()
+  const all = read<MeetingNote[]>(KEYS.meetingNotes, []).map((n) =>
+    n.id !== noteId ? n : { ...n, items: n.items.map((i) => (i.id === itemId ? { ...i, status: done ? ('done' as const) : ('open' as const), doneAt: done ? new Date().toISOString() : undefined } : i)) },
+  )
+  write(KEYS.meetingNotes, all)
 }

@@ -94,8 +94,6 @@ export const MODELS: ModelPortfolio[] = [
 /** The model each risk profile starts from */
 export const MODEL_FOR_RISK: Record<RiskProfile, string> = { conservative: 'mp-01', moderate: 'mp-02', aggressive: 'mp-04' }
 
-/** Clients with ₹1 Cr or more with Billions can have the model tailored */
-export const TAILOR_THRESHOLD = 1e7
 
 /* ---------- Goals ---------- */
 

@@ -4,7 +4,7 @@
  * and portfolio analysis (lagging funds, overlap, concentration, tax).
  */
 import { differenceInCalendarDays, differenceInMonths, parseISO } from 'date-fns'
-import { accountsOf, activityOf, holdingsOf, proposalsOf } from '@/api/customers'
+import { accountsOf, activityOf, callRequestsOf, holdingsOf, incompleteFlowsOf, proposalsOf } from '@/api/customers'
 import { lastContactOf } from '@/api/meetingLogs'
 import { NO_CONTACT_DAYS } from '@/features/calendar/outreach'
 import { formatCompactINR } from '@/lib/format'
@@ -22,7 +22,7 @@ export type ProductFamily = 'mf' | 'model' | 'sif' | 'baskets' | 'global' | 'pms
 
 export const FAMILY: Record<ProductFamily, { label: string; short: string; how: string }> = {
   mf: { label: 'Mutual funds', short: 'MF', how: 'Bought in the app' },
-  model: { label: 'Model portfolio', short: 'Model', how: 'Allocate, tailored by you above ₹1 Cr' },
+  model: { label: 'Model portfolio', short: 'Model', how: 'Allocate, tailored by you' },
   sif: { label: 'SIFs', short: 'SIF', how: 'Bought in the app, ₹10 L minimum' },
   baskets: { label: 'Stock baskets', short: 'Baskets', how: 'Bought in the app' },
   global: { label: 'US stocks & ETFs', short: 'US', how: 'Through Dhan in GIFT City, under LRS' },
@@ -55,7 +55,7 @@ export function eligibility(c: Client, f: ProductFamily, netWorth: number): { ok
   if (c.kyc === 'pending') return { ok: false, why: 'KYC not complete' }
   switch (f) {
     case 'model':
-      return { ok: true, why: c.aum >= 1e7 ? 'Can be tailored' : 'Standard model; tailoring from ₹1 Cr' }
+      return { ok: true, why: 'Can be tailored' }
     case 'sif':
       return netWorth >= 5e6 ? { ok: true } : { ok: false, why: '₹10 L minimum is too large a share' }
     case 'pms':
@@ -103,6 +103,8 @@ export function familiesHeld(c: Client, holdings = holdingsOf(c.id)): Map<Produc
 /* ---------- Summary per customer ---------- */
 
 export type FlagId =
+  | 'call-request'
+  | 'stuck'
   | 'new'
   | 'overdue'
   | 'not-tracking'
@@ -117,6 +119,8 @@ export type FlagId =
   | 'lagging'
 
 export const FLAG_LABEL: Record<FlagId, string> = {
+  'call-request': 'Booked a call in the app',
+  stuck: 'Stuck in the app',
   new: 'New to you',
   overdue: 'Overdue for a call',
   'not-tracking': 'Not tracking assets',
@@ -132,6 +136,8 @@ export const FLAG_LABEL: Record<FlagId, string> = {
 }
 
 export const FLAG_TONE: Record<FlagId, 'risk' | 'warn' | 'good' | 'info'> = {
+  'call-request': 'good',
+  stuck: 'warn',
   new: 'info',
   overdue: 'warn',
   'not-tracking': 'info',
@@ -195,6 +201,8 @@ export function summarize(c: Client, now: Date): CustomerSummary {
     .reduce((s, h) => s + h.value, 0)
 
   const flags: FlagId[] = []
+  if (callRequestsOf(c.id).length) flags.push('call-request')
+  if (incompleteFlowsOf(c.id).length) flags.push('stuck')
   if (c.stage !== 'lead' && !last && differenceInCalendarDays(now, parseISO(c.assignedAt)) <= 30) flags.push('new')
   if (c.stage === 'client' && days !== null && days > NO_CONTACT_DAYS[c.segment]) flags.push('overdue')
   if (activity.some((a) => a.signal === 'risk' && a.kind === 'redeem-started')) flags.push('redeem')
@@ -326,4 +334,68 @@ export function nudgesFor(s: CustomerSummary, holdings: PortfolioHolding[]): Nud
   if (can('cat3')) out.push({ family: 'cat3', title: 'Cat III AIFs', why: 'Accredited, with room for a long-short or absolute-return fund.' })
   // One nudge per family, most useful first
   return out.filter((n, i) => out.findIndex((x) => x.family === n.family) === i).slice(0, 4)
+}
+
+/* ---------- Market cap and sector split of equity ---------- */
+
+/** Sectors of the stocks people hold directly (from Account Aggregator) */
+const STOCK_SECTOR: Record<string, string> = {
+  'HDFC Bank': 'Financials',
+  'ICICI Bank': 'Financials',
+  'Kotak Mahindra Bank': 'Financials',
+  'Axis Bank': 'Financials',
+  'Bajaj Finance': 'Financials',
+  'Reliance Industries': 'Energy',
+  Infosys: 'IT',
+  TCS: 'IT',
+  'Larsen & Toubro': 'Industrials',
+  ITC: 'Consumer staples',
+  Titan: 'Consumer discretionary',
+  'Asian Paints': 'Materials',
+  'Bharti Airtel': 'Telecom',
+  'Sun Pharma': 'Healthcare',
+}
+
+const BASKET_SECTOR: Record<string, string> = {
+  'Billions Banking Leaders basket': 'Financials',
+  'Billions Manufacturing basket': 'Industrials',
+}
+
+export type CapBucket = 'large' | 'mid' | 'small' | 'us'
+export const CAP_LABEL: Record<CapBucket, string> = { large: 'Large cap', mid: 'Mid cap', small: 'Small cap', us: 'US stocks' }
+
+/**
+ * How the equity part of a portfolio splits by company size and sector. Funds
+ * are looked through to their stocks; direct stocks count as they are.
+ */
+export function equitySplit(holdings: PortfolioHolding[]) {
+  const caps = new Map<CapBucket, number>()
+  const sectors = new Map<string, number>()
+  const addCap = (k: CapBucket, v: number) => v > 0 && caps.set(k, (caps.get(k) ?? 0) + v)
+  const addSector = (k: string, v: number) => v > 0 && sectors.set(k, (sectors.get(k) ?? 0) + v)
+  for (const h of holdings) {
+    const p = h.productId ? PRODUCTS.find((x) => x.id === h.productId) : undefined
+    if (p) {
+      const f = p.fundamentals
+      const eq = (f.largeCapPct ?? 0) + (f.midCapPct ?? 0) + (f.smallCapPct ?? 0)
+      if (!eq) continue
+      // Hedged funds only count their net equity
+      const equityValue = h.value * Math.min(1, (f.netEquityPct ?? 100) / 100)
+      addCap('large', (equityValue * (f.largeCapPct ?? 0)) / eq)
+      addCap('mid', (equityValue * (f.midCapPct ?? 0)) / eq)
+      addCap('small', (equityValue * (f.smallCapPct ?? 0)) / eq)
+      const total = p.holdings.reduce((s, x) => s + x.weight, 0)
+      for (const x of p.holdings) addSector(x.sector, (equityValue * x.weight) / (total || 1))
+    } else if (h.assetClass === 'equity') {
+      addCap('large', h.value)
+      addSector(STOCK_SECTOR[h.name] ?? 'Other', h.value)
+    } else if (h.assetClass === 'baskets') {
+      addCap('large', h.value * 0.8)
+      addCap('mid', h.value * 0.2)
+      addSector(BASKET_SECTOR[h.name] ?? 'Diversified', h.value)
+    }
+  }
+  const total = [...caps.values()].reduce((s, v) => s + v, 0)
+  const sectorList = [...sectors.entries()].sort((a, b) => b[1] - a[1])
+  return { caps, total, sectors: sectorList }
 }

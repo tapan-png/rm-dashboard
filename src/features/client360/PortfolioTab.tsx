@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
-import { BadgeCheck, Bell, ChevronDown, Link2, Loader2, PencilLine, ShieldCheck } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, Bell, ChevronDown, Link2, Loader2, PencilLine, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
 import { Button } from '@/components/ui/button'
 import { formatCompactINR, formatINR, formatPct } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { Change, SourceTag } from '@/features/customers/CustomerBits'
-import { byBucket } from '@/features/customers/insights'
+import { byBucket, CAP_LABEL, equitySplit, type CapBucket } from '@/features/customers/insights'
 import { ASSET_CLASS_LABEL, ASSET_CLASS_ORDER, BUCKET_LABEL, BUCKET_ORDER, type LinkedAccount, type PortfolioHolding } from '@/types/portfolio'
 import type { ClientCtx } from './Client360'
 import { BUCKET_COLOR, Empty, Section } from './bits'
@@ -75,7 +75,9 @@ export function PortfolioTab(ctx: ClientCtx) {
         <div className="space-y-4">{scope !== 'billions' ? <Tracking ctx={ctx} /> : <BillionsNote ctx={ctx} />}</div>
       </div>
 
-      <Section title="Holdings" description={`${holdings.length} holdings, grouped by asset class`}>
+      <EquitySplit holdings={holdings} />
+
+      <Section title="Holdings" description={`${holdings.length} holdings, grouped by asset class, largest first. Click an amount to sort within that class.`}>
         {holdings.length === 0 ? (
           <Empty>{scope === 'billions' ? 'Nothing invested through Billions yet.' : 'No external assets tracked yet.'}</Empty>
         ) : (
@@ -112,15 +114,55 @@ function Allocation({ holdings, total }: { holdings: PortfolioHolding[]; total: 
   )
 }
 
+type SortKey = 'invested' | 'value' | 'gain' | 'xirr'
+type Sort = { key: SortKey; dir: 'asc' | 'desc' }
+
+const sortValue = (h: PortfolioHolding, key: SortKey) =>
+  key === 'invested' ? h.invested : key === 'value' ? h.value : key === 'gain' ? h.value - h.invested : (h.xirr ?? -999)
+
+function SortBtn({ k, sort, label, onSort, children }: { k: SortKey; sort: Sort; label: string; onSort: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onSort()
+      }}
+      className={cn('inline-flex items-center gap-1 rounded px-1 tabular-nums hover:bg-background', sort.key === k ? 'text-foreground' : 'text-muted-foreground')}
+      aria-label={`Sort ${label} by ${k}, ${sort.key === k && sort.dir === 'desc' ? 'lowest' : 'highest'} first`}
+    >
+      {children}
+      {sort.key === k ? sort.dir === 'desc' ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" /> : <ArrowUpDown className="size-3 opacity-50" />}
+    </button>
+  )
+}
+
+/**
+ * Holdings grouped by asset class, largest allocation first. Each amount in a
+ * group's header row sorts that group only, highest or lowest first.
+ */
 function HoldingsTable({ holdings, total }: { holdings: PortfolioHolding[]; total: number }) {
   const [open, setOpen] = useState<Set<string>>(new Set(ASSET_CLASS_ORDER))
-  const groups = ASSET_CLASS_ORDER.map((cls) => ({ cls, items: holdings.filter((h) => h.assetClass === cls).sort((a, b) => b.value - a.value) })).filter((g) => g.items.length)
+  const [sorts, setSorts] = useState<Record<string, Sort>>({})
+  const groups = ASSET_CLASS_ORDER.map((cls) => {
+    const items = holdings.filter((h) => h.assetClass === cls)
+    const sort = sorts[cls] ?? { key: 'value', dir: 'desc' }
+    const sorted = [...items].sort((a, b) => (sortValue(a, sort.key) - sortValue(b, sort.key)) * (sort.dir === 'asc' ? 1 : -1))
+    return { cls, items: sorted, sort, sum: items.reduce((s, h) => s + h.value, 0) }
+  })
+    .filter((g) => g.items.length)
+    .sort((a, b) => b.sum - a.sum)
   const toggle = (cls: string) => {
     const next = new Set(open)
     if (next.has(cls)) next.delete(cls)
     else next.add(cls)
     setOpen(next)
   }
+  const sortBy = (cls: string, key: SortKey) =>
+    setSorts((all) => {
+      const cur = all[cls] ?? { key: 'value', dir: 'desc' }
+      return { ...all, [cls]: { key, dir: cur.key === key && cur.dir === 'desc' ? 'asc' : 'desc' } }
+    })
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[720px] text-sm">
@@ -134,13 +176,13 @@ function HoldingsTable({ holdings, total }: { holdings: PortfolioHolding[]; tota
             <th className="py-2 text-right font-medium">XIRR</th>
           </tr>
         </thead>
-        {groups.map(({ cls, items }) => {
-          const sum = items.reduce((s, h) => s + h.value, 0)
+        {groups.map(({ cls, items, sort, sum }) => {
           const isOpen = open.has(cls)
+          const invested = items.reduce((s, h) => s + h.invested, 0)
           return (
             <tbody key={cls}>
               <tr className="cursor-pointer bg-muted/40 hover:bg-muted" onClick={() => toggle(cls)}>
-                <td colSpan={3} className="px-2 py-2 font-medium">
+                <td colSpan={2} className="px-2 py-2 font-medium">
                   <span className="inline-flex items-center gap-1.5">
                     <ChevronDown className={cn('size-4 transition-transform', !isOpen && '-rotate-90')} />
                     {ASSET_CLASS_LABEL[cls]}
@@ -149,8 +191,18 @@ function HoldingsTable({ holdings, total }: { holdings: PortfolioHolding[]; tota
                     </span>
                   </span>
                 </td>
-                <td className="px-2 py-2 text-right font-semibold tabular-nums">{formatCompactINR(sum)}</td>
-                <td colSpan={2} />
+                <td className="py-2 text-right text-xs">
+                  <SortBtn k="invested" sort={sort} label={ASSET_CLASS_LABEL[cls]} onSort={() => sortBy(cls, 'invested')}>{cls === 'cash' ? '–' : formatCompactINR(invested)}</SortBtn>
+                </td>
+                <td className="py-2 text-right font-semibold">
+                  <SortBtn k="value" sort={sort} label={ASSET_CLASS_LABEL[cls]} onSort={() => sortBy(cls, 'value')}>{formatCompactINR(sum)}</SortBtn>
+                </td>
+                <td className="py-2 text-right text-xs">
+                  <SortBtn k="gain" sort={sort} label={ASSET_CLASS_LABEL[cls]} onSort={() => sortBy(cls, 'gain')}>Gain</SortBtn>
+                </td>
+                <td className="py-2 text-right text-xs">
+                  <SortBtn k="xirr" sort={sort} label={ASSET_CLASS_LABEL[cls]} onSort={() => sortBy(cls, 'xirr')}>XIRR</SortBtn>
+                </td>
               </tr>
               {isOpen &&
                 items.map((h) => {
@@ -346,5 +398,59 @@ function BillionsNote({ ctx }: { ctx: ClientCtx }) {
         </div>
       </dl>
     </Section>
+  )
+}
+
+const CAP_COLOR: Record<CapBucket, string> = { large: 'var(--chart-1)', mid: 'var(--chart-2)', small: 'var(--chart-4)', us: 'var(--chart-3)' }
+
+/** Market cap and sector split of the equity part, looking through funds to their stocks */
+function EquitySplit({ holdings }: { holdings: PortfolioHolding[] }) {
+  const { caps, total, sectors } = equitySplit(holdings)
+  if (!total) return null
+  const pct = (v: number) => (v / total) * 100
+  const caps4 = (['large', 'mid', 'small', 'us'] as CapBucket[]).filter((k) => (caps.get(k) ?? 0) > 0)
+  const top = sectors[0]
+  const smallMid = pct((caps.get('small') ?? 0) + (caps.get('mid') ?? 0))
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Section title="Market cap split" description={`Across stocks, baskets, equity funds and PMS (${formatCompactINR(total)}), with funds counted by what they hold. US stocks are left out.`}>
+        <div className="flex h-3 gap-0.5 overflow-hidden rounded-sm" aria-hidden>
+          {caps4.map((k) => (
+            <span key={k} style={{ width: `${pct(caps.get(k)!)}%`, background: CAP_COLOR[k] }} />
+          ))}
+        </div>
+        <ul className="mt-3 space-y-1.5 text-sm">
+          {caps4.map((k) => (
+            <li key={k} className="flex items-center gap-2">
+              <span className="size-2.5 rounded-sm" style={{ background: CAP_COLOR[k] }} />
+              <span className="flex-1">{CAP_LABEL[k]}</span>
+              <span className="text-muted-foreground tabular-nums">{formatPct(pct(caps.get(k)!), 1)}</span>
+              <span className="w-20 text-right font-medium tabular-nums">{formatCompactINR(caps.get(k)!)}</span>
+            </li>
+          ))}
+        </ul>
+        {smallMid >= 40 && <p className="mt-3 rounded-md bg-caution-100 px-3 py-2 text-xs text-caution-1000">{formatPct(smallMid, 0)} of their equity is in mid and small caps, which swing more in a fall.</p>}
+      </Section>
+      <Section title="Sector concentration" description="Same assets, by sector.">
+        <ul className="space-y-2 text-sm">
+          {sectors.slice(0, 7).map(([name, v]) => (
+            <li key={name}>
+              <span className="flex justify-between gap-3">
+                <span className="truncate">{name}</span>
+                <span className="tabular-nums text-muted-foreground">{formatPct(pct(v), 1)}</span>
+              </span>
+              <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted">
+                <span className="block h-full rounded-full bg-brand-600" style={{ width: `${pct(v)}%` }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+        {top && pct(top[1]) >= 30 && (
+          <p className="mt-3 rounded-md bg-caution-100 px-3 py-2 text-xs text-caution-1000">
+            {formatPct(pct(top[1]), 0)} of their equity is in {top[0].toLowerCase()} companies.
+          </p>
+        )}
+      </Section>
+    </div>
   )
 }

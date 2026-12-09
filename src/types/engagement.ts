@@ -52,6 +52,10 @@ export interface Goal {
   expectedReturn: number
   /** Model portfolio the goal follows */
   modelId?: string
+  /** Inflation assumed for the target, % a year (6 when not set) */
+  inflation?: number
+  /** Who set it up: the client in the app, or the RM for them */
+  setBy?: 'client' | 'rm'
 }
 
 /** Billions model portfolios (Allocate), built from mutual funds and SIFs */

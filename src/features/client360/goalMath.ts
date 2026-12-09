@@ -8,7 +8,7 @@ export const INFLATION = 6
 export function goalProgress(g: Goal, now: Date) {
   const months = Math.max(1, differenceInMonths(parseISO(g.targetDate), now))
   const years = months / 12
-  const needed = g.target * Math.pow(1 + INFLATION / 100, years)
+  const needed = g.target * Math.pow(1 + (g.inflation ?? INFLATION) / 100, years)
   const r = g.expectedReturn / 100 / 12
   // Monthly SIP compounding, paid at the start of each month
   const annuity = r ? ((Math.pow(1 + r, months) - 1) / r) * (1 + r) : months

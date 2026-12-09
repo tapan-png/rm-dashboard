@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/hooks/useAuth'
 import { formatCompactINR, formatINR } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { defaultModelFor, productName, TAILOR_THRESHOLD } from '@/mocks/engagement'
+import { defaultModelFor, productName } from '@/mocks/engagement'
 import { PRODUCTS } from '@/mocks/products'
 import type { ProposalLine } from '@/types/engagement'
 import type { ClientCtx } from './Client360'
@@ -45,7 +45,6 @@ function differencesOf(lines: ProposalLine[]): string[] {
 export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => void }) {
   const { client, portfolio } = ctx
   const { profile } = useAuth()
-  const canTailor = client.aum >= TAILOR_THRESHOLD || ctx.summary.netWorth >= TAILOR_THRESHOLD
   const goals = goalsOf(client.id)
   const [modelId, setModelId] = useState(defaultModelFor(client).id)
   const [goalId, setGoalId] = useState<string>('none')
@@ -111,9 +110,9 @@ export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => 
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-3xl" onFocusOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>{canTailor ? 'Tailor a model portfolio' : 'Send a model portfolio'}</DialogTitle>
+          <DialogTitle>Tailor a model portfolio</DialogTitle>
           <DialogDescription>
-            For {client.name}. {canTailor ? 'Change weights, skip or add funds; the client reviews and accepts with an OTP.' : 'Tailoring is for clients with ₹1 Cr or more, so this sends the model as is.'}
+            For {client.name}. Change weights, skip or add funds; the client reviews and accepts with an OTP.
           </DialogDescription>
         </DialogHeader>
 
@@ -155,7 +154,7 @@ export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium">Funds</h3>
-              {canTailor && alreadyHeld.length > 0 && (
+              {alreadyHeld.length > 0 && (
                 <Button type="button" size="sm" variant="outline" onClick={skipHeld}>
                   Skip the {alreadyHeld.length} they already hold
                 </Button>
@@ -188,7 +187,6 @@ export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => 
                             min={0}
                             max={100}
                             value={l.weight}
-                            disabled={!canTailor}
                             onChange={(e) => setWeight(l.productId, Number(e.target.value))}
                             className="h-8 w-16 text-right tabular-nums"
                             aria-label={`Weight for ${productName(l.productId)}`}
@@ -197,7 +195,7 @@ export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => 
                         </span>
                       </td>
                       <td className="pr-2">
-                        {canTailor && l.weight > 0 && (
+                        {l.weight > 0 && (
                           <Button type="button" size="icon-sm" variant="ghost" onClick={() => remove(l.productId)} aria-label={`Skip ${productName(l.productId)}`}>
                             <X />
                           </Button>
@@ -209,8 +207,7 @@ export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => 
                 <tfoot>
                   <tr className="border-t bg-muted/30">
                     <td className="px-3 py-2">
-                      {canTailor && (
-                        <Select value="" onValueChange={add}>
+                      <Select value="" onValueChange={add}>
                           <SelectTrigger size="sm" className="w-56">
                             <Plus />
                             <SelectValue placeholder="Add a fund" />
@@ -222,8 +219,7 @@ export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => 
                               </SelectItem>
                             ))}
                           </SelectContent>
-                        </Select>
-                      )}
+                      </Select>
                     </td>
                     <td />
                     <td className={cn('px-3 py-2 text-right font-medium tabular-nums', total !== 100 && 'text-destructive')}>{total}%</td>

@@ -1,38 +1,65 @@
 import { Link } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
-import { Calculator } from 'lucide-react'
+import { useState } from 'react'
+import { Calculator, Pencil, Plus } from 'lucide-react'
 import { goalsOf, modelById } from '@/api/customers'
 import { Button } from '@/components/ui/button'
 import { formatCompactINR, formatYearsMonths } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { GOAL_LABEL } from '@/types/engagement'
+import { GOAL_LABEL, type Goal } from '@/types/engagement'
+import { GoalDialog } from './GoalDialog'
 import type { ClientCtx } from './Client360'
 import { Empty, Section } from './bits'
 import { goalProgress, INFLATION } from './goalMath'
 
 export function GoalsTab({ client, now, goTo }: ClientCtx) {
   const goals = goalsOf(client.id)
+  const [editing, setEditing] = useState<Goal | 'new' | null>(null)
+  const dialog = editing && <GoalDialog client={client} goal={editing === 'new' ? undefined : editing} now={now} onClose={() => setEditing(null)} />
   if (goals.length === 0)
     return (
       <Section title="Goals">
-        <Empty>{client.name.split(' ')[0]} hasn’t set any goals in the app. Goals make proposals easier to explain: try the goal planner on your next call.</Empty>
-        <Button asChild size="sm" variant="outline" className="mt-3">
-          <Link to="/tools/calculators/goal">
-            <Calculator />
-            Goal planner
-          </Link>
-        </Button>
+        <Empty>{client.name.split(' ')[0]} hasn’t set any goals. Goals make proposals easier to explain: add one with them on your next call.</Empty>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => setEditing('new')}>
+            <Plus />
+            Add a goal
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/tools/calculators/goal">
+              <Calculator />
+              Goal planner
+            </Link>
+          </Button>
+        </div>
+        {dialog}
       </Section>
     )
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">Set by the client in the app. Targets grow at {INFLATION}% inflation to the target date.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">Goals the client set in the app, and ones you set up with them. Targets grow with inflation ({INFLATION}% unless set) to the date.</p>
+        <Button size="sm" onClick={() => setEditing('new')}>
+          <Plus />
+          Add a goal
+        </Button>
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
         {goals.map((g) => {
           const p = goalProgress(g, now)
           const model = g.modelId ? modelById(g.modelId) : undefined
           return (
-            <Section key={g.id} title={g.name} description={`${GOAL_LABEL[g.kind]} · by ${format(parseISO(g.targetDate), 'MMM yyyy')} (${formatYearsMonths(p.months)})`}>
+            <Section
+              key={g.id}
+              title={g.name}
+              description={`${GOAL_LABEL[g.kind]} · by ${format(parseISO(g.targetDate), 'MMM yyyy')} (${formatYearsMonths(p.months)}) · ${g.setBy === 'rm' ? 'set up by you' : 'set by the client'}`}
+              action={
+                <Button size="sm" variant="ghost" onClick={() => setEditing(g)}>
+                  <Pencil />
+                  Edit
+                </Button>
+              }
+            >
               <div className="space-y-3 text-sm">
                 <div>
                   <div className="flex justify-between text-xs text-muted-foreground">
@@ -75,6 +102,7 @@ export function GoalsTab({ client, now, goTo }: ClientCtx) {
           )
         })}
       </div>
+      {dialog}
     </div>
   )
 }

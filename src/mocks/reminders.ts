@@ -19,6 +19,18 @@ const WINDOW_START = parseISO('2026-11-20')
 
 /** A few fixed dates so this week always has something to show. */
 const BIRTHDAY_OVERRIDE: Record<string, string> = { 'c-014': '12-09', 'c-005': '12-11' }
+
+/** A client's birthday and wedding anniversary as MM-DD (anniversary for about a third of clients) */
+export function lifeDates(clientId: string): { birthday: string; anniversary?: string } {
+  const rnd = seeded('dates-' + clientId)
+  const mmdd = (m: number, d: number) => `${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  const bMonth = Math.floor(rnd() * 12)
+  const bDay = 1 + Math.floor(rnd() * 28)
+  const hasAnniv = rnd() < 0.35
+  const aMonth = Math.floor(rnd() * 12)
+  const aDay = 1 + Math.floor(rnd() * 28)
+  return { birthday: BIRTHDAY_OVERRIDE[clientId] ?? mmdd(bMonth, bDay), anniversary: hasAnniv ? mmdd(aMonth, aDay) : undefined }
+}
 const MATURITY_OVERRIDE: Record<string, { date: string; amount: number; what: 'FD' | 'bond' }> = {
   'c-004': { date: '2026-12-10', amount: 4000000, what: 'FD' },
 }
@@ -31,14 +43,11 @@ function clientReminders(years: number[]): CalendarReminder[] {
     const rnd = seeded('dates-' + c.id)
     const first = firstName(c.name)
 
-    // Birthday and anniversary repeat every year
-    const bMonth = Math.floor(rnd() * 12)
-    const bDay = 1 + Math.floor(rnd() * 28)
-    const hasAnniv = rnd() < 0.35
-    const aMonth = Math.floor(rnd() * 12)
-    const aDay = 1 + Math.floor(rnd() * 28)
+    // Birthday and anniversary repeat every year (the same dates the client's profile shows)
+    for (let i = 0; i < 5; i++) rnd()
+    const life = lifeDates(c.id)
     for (const y of years) {
-      const b = BIRTHDAY_OVERRIDE[c.id] ? `${y}-${BIRTHDAY_OVERRIDE[c.id]}` : ymd(new Date(y, bMonth, bDay))
+      const b = `${y}-${life.birthday}`
       out.push({
         id: `bday-${c.id}-${y}`,
         date: b,
@@ -48,10 +57,10 @@ function clientReminders(years: number[]): CalendarReminder[] {
         title: `${c.name}’s birthday`,
         detail: `Call or message ${first} to wish them. A reason to stay in touch, not to sell.`,
       })
-      if (hasAnniv) {
+      if (life.anniversary) {
         out.push({
           id: `anniv-${c.id}-${y}`,
-          date: ymd(new Date(y, aMonth, aDay)),
+          date: `${y}-${life.anniversary}`,
           kind: 'anniversary',
           group: 'client-dates',
           clientId: c.id,

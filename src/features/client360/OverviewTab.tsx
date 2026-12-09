@@ -4,7 +4,8 @@ import { addDays, format, formatDistanceToNowStrict, parseISO } from 'date-fns'
 import { ArrowRight, Bell, Loader2 } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
-import { activityOf, goalsOf, nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
+import { activityOf, callRequestsOf, goalsOf, incompleteFlowsOf, markCallBooked, nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
+import type { CallRequest, IncompleteFlow } from '@/mocks/appFlows'
 import { remindersBetween } from '@/api/reminders'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
@@ -21,6 +22,9 @@ function flagAction(flag: FlagId, ctx: ClientCtx): { text: string; tab?: TabId; 
   const s = ctx.summary
   const first = ctx.client.name.split(' ')[0]
   switch (flag) {
+    case 'call-request':
+    case 'stuck':
+      return { text: '' }
     case 'new':
       return { text: `Assigned to you ${formatDistanceToNowStrict(parseISO(ctx.client.assignedAt), { addSuffix: true })}. Introduce yourself.`, schedule: true }
     case 'overdue':
@@ -63,9 +67,15 @@ export function OverviewTab(ctx: ClientCtx) {
             <Empty>Nothing needs you right now.</Empty>
           ) : (
             <ul className="divide-y">
-              {summary.flags.map((f) => (
-                <FlagRow key={f} flag={f} ctx={ctx} />
-              ))}
+              {summary.flags.map((f) =>
+                f === 'stuck' ? (
+                  incompleteFlowsOf(client.id).map((fl) => <FlowRow key={fl.id} flow={fl} ctx={ctx} />)
+                ) : f === 'call-request' ? (
+                  callRequestsOf(client.id).map((r) => <CallRequestRow key={r.id} req={r} ctx={ctx} />)
+                ) : (
+                  <FlagRow key={f} flag={f} ctx={ctx} />
+                ),
+              )}
             </ul>
           )}
         </Section>
@@ -195,6 +205,86 @@ function FlagRow({ flag, ctx }: { flag: FlagId; ctx: ClientCtx }) {
           <ArrowRight />
         </Button>
       )}
+    </li>
+  )
+}
+
+/** Something they started in the app and stopped partway, with the steps */
+function FlowRow({ flow, ctx }: { flow: IncompleteFlow; ctx: ClientCtx }) {
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(() => nudgesOf(ctx.client.id).some((n) => n.kind === 'finish-flow'))
+  return (
+    <li className="space-y-2 py-3 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={cn('rounded px-1.5 py-px text-xs', FLAG_STYLE.warn)}>Stuck in the app</span>
+        <span className="min-w-0 flex-1 text-sm">
+          <b className="font-medium">{flow.title}</b>
+          {flow.amount ? ` · ${formatCompactINR(flow.amount)}` : ''}
+          <span className="block text-xs text-muted-foreground">
+            {flow.blocker} · since {formatDistanceToNowStrict(parseISO(flow.since), { addSuffix: true })}
+          </span>
+        </span>
+        {sent ? (
+          <span className="text-xs text-muted-foreground">Nudge sent</span>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              await sendNudge(ctx.client.id, 'finish-flow')
+              setSent(true)
+              setBusy(false)
+              toast.success(`Reminded ${ctx.client.name.split(' ')[0]} to pick up where they left off.`)
+            }}
+          >
+            {busy ? <Loader2 className="animate-spin" /> : <Bell />}
+            Nudge to finish
+          </Button>
+        )}
+        <Button size="sm" variant="outline" asChild>
+          <a href={`tel:+91${ctx.client.mobile}`}>Call to help</a>
+        </Button>
+      </div>
+      <ol className="flex flex-wrap items-center gap-1 text-xs" aria-label="Steps">
+        {flow.steps.map((st, i) => (
+          <li key={st} className="flex items-center gap-1">
+            <span
+              className={cn(
+                'rounded-full px-2 py-0.5',
+                i < flow.at && 'bg-positive-100 text-positive-900',
+                i === flow.at && 'bg-caution-100 font-medium text-caution-1000 ring-1 ring-caution-600',
+                i > flow.at && 'bg-muted text-muted-foreground',
+              )}
+            >
+              {st}
+            </span>
+            {i < flow.steps.length - 1 && <span className="text-muted-foreground">›</span>}
+          </li>
+        ))}
+      </ol>
+    </li>
+  )
+}
+
+/** A call the customer asked for in the app */
+function CallRequestRow({ req, ctx }: { req: CallRequest; ctx: ClientCtx }) {
+  const at = parseISO(req.preferred)
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+      <span className={cn('rounded px-1.5 py-px text-xs', FLAG_STYLE.good)}>Booked a call in the app</span>
+      <span className="min-w-0 flex-1 text-sm">
+        {req.topic}
+        <span className="block text-xs text-muted-foreground">
+          Booked {formatDistanceToNowStrict(parseISO(req.requestedAt), { addSuffix: true })} for {format(at, 'EEE d MMM, h:mm a')} · 30-minute {req.channel === 'video' ? 'video call' : 'phone call'} · waiting for your invite
+        </span>
+      </span>
+      <Button size="sm" asChild>
+        <Link to={`/calendar?with=${ctx.client.id}&title=${encodeURIComponent(req.topic)}&at=${encodeURIComponent(req.preferred)}`} onClick={() => markCallBooked(req.id)}>
+          Confirm and send invite
+        </Link>
+      </Button>
     </li>
   )
 }

@@ -53,13 +53,15 @@ export function CalendarPage() {
   // Linked from a client's 360 view: open New meeting with the client filled in
   const [draft, setDraft] = useState<EventDraft | null>(() => {
     const client = params.get('with') ? customerById(params.get('with')!) : undefined
-    return client ? { client, title: params.get('title') ?? 'Catch-up call', start: startOfHour(addHours(new Date(), 2)) } : null
+    const at = params.get('at') ? parseISO(params.get('at')!) : null
+    return client ? { client, title: params.get('title') ?? 'Catch-up call', start: at && isValid(at) ? at : startOfHour(addHours(new Date(), 2)) } : null
   })
   useEffect(() => {
     if (!params.get('with')) return
     const next = new URLSearchParams(params)
     next.delete('with')
     next.delete('title')
+    next.delete('at')
     setParams(next, { replace: true })
   }, [params, setParams])
   const [opened, setOpened] = useState<CalendarEvent | null>(null)
