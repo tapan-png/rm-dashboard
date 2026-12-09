@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, Plus, Smartphone, TriangleAlert, X } from 'lucide-react'
-import { goalsOf, MODEL_LIST, preferencesOf } from '@/api/customers'
+import { defaultModelFor, goalsOf, modelById, modelList, preferencesOf } from '@/api/customers'
 import { preferenceConflicts } from './preferences'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/hooks/useAuth'
 import { formatCompactINR, formatINR } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { defaultModelFor, productName } from '@/mocks/engagement'
+import { productName } from '@/mocks/engagement'
 import { PRODUCTS } from '@/mocks/products'
 import { ROLES } from '@/lib/roles'
 import type { ProposalLine } from '@/types/engagement'
@@ -25,7 +25,7 @@ const MAX_SHIFT = 10
 const FUND_POOL = PRODUCTS.filter((p) => (p.type === 'mf' || p.type === 'sif') && p.houseView !== 'negative')
 
 function linesFor(modelId: string): ProposalLine[] {
-  const m = MODEL_LIST.find((x) => x.id === modelId)!
+  const m = modelById(modelId)!
   return m.funds.map((f) => ({ productId: f.productId, modelWeight: f.weight, weight: f.weight }))
 }
 
@@ -53,8 +53,9 @@ function differencesOf(lines: ProposalLine[]): string[] {
 export function icReasons(opts: { lines: ProposalLine[]; modelId: string; profileModelId: string; lumpsum: number; sip: number; role: UserRole }): string[] {
   const { lines, modelId, profileModelId, lumpsum, sip, role } = opts
   const out: string[] = []
-  const order = ['mp-01', 'mp-02', 'mp-05', 'mp-03', 'mp-04']
-  if (modelId !== profileModelId) out.push(`Uses ${MODEL_LIST.find((m) => m.id === modelId)?.name ?? 'another model'} instead of the one for their risk profile${order.indexOf(modelId) > order.indexOf(profileModelId) ? ', which is riskier' : ''}`)
+  const picked = modelById(modelId)
+  const profileModel = modelById(profileModelId)
+  if (modelId !== profileModelId) out.push(`Uses ${picked?.name ?? 'another model'} instead of ${profileModel?.name ?? 'the one'} for their risk profile${(picked?.riskLevel ?? 0) > (profileModel?.riskLevel ?? 0) ? ', which is riskier' : ''}`)
   const reweighted = lines.filter((l) => l.modelWeight > 0 && l.weight > 0 && l.weight !== l.modelWeight)
   if (reweighted.length) out.push(`${reweighted.length} ${reweighted.length === 1 ? 'fund’s weight changed' : 'funds’ weights changed'}${reweighted.some((l) => Math.abs(l.weight - l.modelWeight) > MAX_SHIFT) ? `, some by more than ${MAX_SHIFT} points` : ''}`)
   const skipped = lines.filter((l) => l.modelWeight > 0 && l.weight === 0)
@@ -161,9 +162,9 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {MODEL_LIST.map((m) => (
+                  {modelList().map((m) => (
                     <SelectItem key={m.id} value={m.id}>
-                      {m.name} · {m.riskLabel}
+                      {m.name} · {m.horizon}
                     </SelectItem>
                   ))}
                 </SelectContent>

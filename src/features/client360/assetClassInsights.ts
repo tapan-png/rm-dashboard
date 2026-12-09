@@ -7,7 +7,7 @@
 import { differenceInCalendarDays, differenceInMonths, parseISO } from 'date-fns'
 import { equitySplit, lagging, overlaps, regularElsewhere } from '@/features/customers/insights'
 import { formatCompactINR, formatPct } from '@/lib/format'
-import { defaultModelFor } from '@/mocks/engagement'
+import { defaultModelFor } from '@/api/customers'
 import { PRODUCTS } from '@/mocks/products'
 import type { Client } from '@/types/client'
 import type { Product } from '@/types/product'
@@ -24,7 +24,7 @@ export function modelMixFor(client: Client): Map<AssetBucket, number> {
   const out = new Map<AssetBucket, number>()
   for (const f of defaultModelFor(client).funds) {
     const p = PRODUCTS.find((x) => x.id === f.productId)
-    const b: AssetBucket = p?.type === 'sif' ? 'alternatives' : p && EQUITY_CATEGORIES.has(p.category) ? 'equity' : 'debt'
+    const b: AssetBucket = p?.type === 'sif' ? 'alternatives' : p?.category === 'Gold FoF' ? 'gold' : p && (EQUITY_CATEGORIES.has(p.category) || p.category === 'International equity') ? 'equity' : 'debt'
     out.set(b, (out.get(b) ?? 0) + f.weight)
   }
   return out

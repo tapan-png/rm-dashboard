@@ -34,31 +34,28 @@ function fromShelf(id: string, category: UniverseFund['category'], score: number
     open,
   }
 }
-function extra(id: string, name: string, amc: string, category: UniverseFund['category'], score: number, status: UniverseFund['status'], r: [number, number | null, number | null], bm: number, ter: number, aumCr: number, open = true): UniverseFund {
-  return { id, name, amc, kind: 'mf', category, score, status, returns: { y1: r[0], y3: r[1], y5: r[2] }, benchmark1y: bm, ter, minLumpsum: 1000, minSip: 500, aumCr, open }
-}
 
 export const UNIVERSE: UniverseFund[] = [
   fromShelf('mf-kestrel-bluechip', 'Large cap', 94, 'preferred'),
   fromShelf('mf-banyan-largecap', 'Large cap', 91, 'approved'),
-  extra('u-meru-large', 'Meru Large Cap Fund', 'Meru Mutual Fund', 'Large cap', 82, 'hold-only', [8.1, 12.4, 13.0], 9.6, 1.62, 18400),
+  fromShelf('mf-meru-largecap', 'Large cap', 82, 'hold-only'),
   fromShelf('mf-northbridge-flexi', 'Flexi cap', 92, 'preferred'),
   fromShelf('mf-sahyadri-flexi', 'Flexi cap', 90, 'approved'),
-  extra('u-aster-flexi', 'Aster Flexi Cap Fund', 'Aster Mutual Fund', 'Flexi cap', 86, 'approved', [12.0, 15.8, 16.1], 10.4, 1.71, 22800),
-  extra('u-coromandel-flexi', 'Coromandel Flexi Cap Fund', 'Coromandel Mutual Fund', 'Flexi cap', 78, 'hold-only', [7.9, 13.1, 14.2], 10.4, 1.69, 15600),
+  fromShelf('mf-aster-flexi', 'Flexi cap', 86, 'approved'),
+  fromShelf('mf-coromandel-flexi', 'Flexi cap', 78, 'hold-only'),
   fromShelf('mf-tejas-midcap', 'Mid cap', 90, 'preferred'),
   fromShelf('mf-kestrel-emerging', 'Mid cap', 87, 'approved'),
-  extra('u-aster-small', 'Aster Small Cap Fund', 'Aster Mutual Fund', 'Small cap', 89, 'preferred', [14.6, 22.8, 26.1], 11.2, 1.74, 21300),
+  fromShelf('mf-aster-smallcap', 'Small cap', 89, 'preferred'),
   fromShelf('mf-induspeak-smallcap', 'Small cap', 71, 'exit', false),
   fromShelf('mf-banyan-smallcap', 'Small cap', 74, 'review'),
-  extra('u-meru-global', 'Meru Global Equity FoF', 'Meru Mutual Fund', 'International equity', 90, 'preferred', [18.2, 14.1, 15.3], 19.0, 1.12, 6200),
-  extra('u-kestrel-us', 'Kestrel US Opportunities FoF', 'Kestrel Mutual Fund', 'International equity', 85, 'approved', [21.4, 12.8, null], 22.6, 1.28, 3900, false),
+  fromShelf('mf-meru-global', 'International equity', 90, 'preferred'),
+  fromShelf('mf-kestrel-us', 'International equity', 85, 'approved', false),
   fromShelf('mf-sahyadri-corpbond', 'High-quality debt', 90, 'preferred'),
   fromShelf('mf-tejas-short', 'High-quality debt', 89, 'approved'),
-  extra('u-meru-liquid', 'Meru Liquid Fund', 'Meru Mutual Fund', 'Liquid', 93, 'preferred', [7.1, 6.6, 5.6], 7.2, 0.32, 41200),
-  extra('u-banyan-liquid', 'Banyan Liquid Fund', 'Banyan Mutual Fund', 'Liquid', 88, 'approved', [7.0, 6.5, 5.5], 7.2, 0.3, 28700),
-  extra('u-banyan-gold', 'Banyan Gold FoF', 'Banyan Mutual Fund', 'Gold FoF', 91, 'preferred', [24.8, 18.2, 14.1], 25.6, 0.52, 3100),
-  extra('u-tejas-gold', 'Tejas Gold ETF FoF', 'Tejas Mutual Fund', 'Gold FoF', 87, 'approved', [24.1, 17.9, 13.8], 25.6, 0.48, 1900),
+  fromShelf('mf-meru-liquid', 'Liquid', 93, 'preferred'),
+  fromShelf('mf-banyan-liquid', 'Liquid', 88, 'approved'),
+  fromShelf('mf-banyan-gold', 'Gold FoF', 91, 'preferred'),
+  fromShelf('mf-tejas-gold', 'Gold FoF', 87, 'approved'),
   fromShelf('sif-altiva-hybrid-ls', 'SIF: hybrid long-short', 86, 'preferred'),
   fromShelf('sif-kestrel-equity-ls', 'SIF: equity long-short', 88, 'preferred'),
   fromShelf('sif-northbridge-ex100', 'SIF: equity long-short', 84, 'approved'),
@@ -239,7 +236,7 @@ export const MASTER_MODELS: MasterModel[] = [
 /* ---------- How each model has done ---------- */
 
 /** Expected yearly return and volatility by risk level */
-const PROFILE: Record<number, { ret: number; vol: number; bmGap: number }> = {
+export const PROFILE: Record<number, { ret: number; vol: number; bmGap: number }> = {
   1: { ret: 7.2, vol: 0.9, bmGap: 0.2 },
   2: { ret: 8.6, vol: 3.2, bmGap: 0.4 },
   3: { ret: 10.1, vol: 5.6, bmGap: 0.6 },
@@ -353,7 +350,7 @@ export const REBALANCE_EVENTS: RebalanceEvent[] = [
     reason: 'Persistent deterioration: score 71, below the 75 retain line for two research cycles; manager change in August.',
     modelIds: ['am-5', 'am-6'],
     fromFundId: 'mf-induspeak-smallcap',
-    toFundId: 'u-aster-small',
+    toFundId: 'mf-aster-smallcap',
     implementation: 'staged-sale',
     priority: 'P2',
     reviewBy: d(-16),
@@ -413,7 +410,7 @@ export const REBALANCE_EVENTS: RebalanceEvent[] = [
     title: 'Coromandel Flexi Cap to hold only: redirect SIPs',
     reason: 'Research moved it to hold only (score 78); keep units, send new SIPs to Northbridge Flexi Cap.',
     modelIds: ['am-2', 'am-3', 'am-4'],
-    fromFundId: 'u-coromandel-flexi',
+    fromFundId: 'mf-coromandel-flexi',
     toFundId: 'mf-northbridge-flexi',
     implementation: 'contribution-first',
     priority: 'P3',
@@ -435,7 +432,7 @@ export const REBALANCE_EVENTS: RebalanceEvent[] = [
     reason: 'Score fell to 74; research review due 20 Dec. Draft prepared in case the IC approves replacement.',
     modelIds: ['am-6'],
     fromFundId: 'mf-banyan-smallcap',
-    toFundId: 'u-aster-small',
+    toFundId: 'mf-aster-smallcap',
     implementation: 'staged-sale',
     priority: 'P2',
     reviewBy: d(-30),

@@ -7,7 +7,11 @@ import { addDays, format } from 'date-fns'
 import { allCustomers, change, customerById, KEYS, ME, myCustomers, read, write } from '@/api/customerStore'
 import { FAMILY_OFFICES, HOUSEHOLDS } from '@/mocks/clients'
 import { CALL_REQUESTS, INCOMPLETE_FLOWS } from '@/mocks/appFlows'
-import { ACTIVITY, GOALS, MOCK_PROPOSALS, MODELS } from '@/mocks/engagement'
+import { ACTIVITY, GOALS, LEGACY_MODELS, MOCK_PROPOSALS, MODEL_FOR_RISK } from '@/mocks/engagement'
+import { allModels as allocateModels, universe as allocateUniverse } from '@/api/allocate'
+import { toClientModel } from '@/lib/allocateEngine'
+import { PROFILE as ALLOCATE_RETURN } from '@/mocks/allocate'
+import type { MasterModel } from '@/types/allocate'
 import { aumHistory, HOLDINGS, LINKED_ACCOUNTS } from '@/mocks/portfolio'
 import type { Client, LeadInfo, LeadSource } from '@/types/client'
 
@@ -256,8 +260,32 @@ export async function sendNudge(clientId: string, kind: NudgeKind): Promise<void
 
 /* ---------- Model portfolios and proposals ---------- */
 
-export const MODEL_LIST: ModelPortfolio[] = MODELS
-export const modelById = (id: string) => MODELS.find((m) => m.id === id)
+/*
+ * Client model portfolios are the Allocate master models (Billions Products ›
+ * MF Portfolio), resolved to funds with today's research and tactical tilts.
+ */
+const asClientModel = (m: MasterModel): ModelPortfolio => toClientModel(m, allocateUniverse(), ALLOCATE_RETURN[m.riskLevel]?.ret ?? 10)
+
+/** Published models an RM can offer, safest first */
+export const modelList = (): ModelPortfolio[] => allocateModels().filter((m) => m.status === 'published').map(asClientModel)
+
+/** Any model a proposal or portfolio refers to, including retired and pre-Allocate ones */
+export function modelById(id: string): ModelPortfolio | undefined {
+  const m = allocateModels().find((x) => x.id === id)
+  return m ? asClientModel(m) : LEGACY_MODELS.find((x) => x.id === id)
+}
+
+/**
+ * The model a client starts from: their risk level (1–5) maps to Conservative
+ * through Aggressive Growth. Capital Preservation is for money needed soon.
+ */
+export function defaultModelFor(c: Client): ModelPortfolio {
+  const list = modelList()
+  const level = profileOf(c).risk.level
+  const want = level + 1
+  const pick = [...list].sort((a, b) => Math.abs((a.riskLevel ?? 0) - want) - Math.abs((b.riskLevel ?? 0) - want))[0]
+  return pick ?? modelById(MODEL_FOR_RISK[c.riskProfile])!
+}
 
 function allProposals(): Proposal[] {
   const now = new Date().toISOString()

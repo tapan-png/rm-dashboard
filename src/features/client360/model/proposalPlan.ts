@@ -20,9 +20,9 @@ import { fundActions } from '../fundActions'
 export const STP_FROM = 1000000
 const STP_MONTHS = 6
 /** Where STP money waits */
-const PARKING_FUND = 'mf-tejas-short'
+const PARKING_FUND = 'mf-meru-liquid'
 
-export const productBucket = (p?: Product): AssetBucket => (!p ? 'equity' : p.type === 'sif' ? 'alternatives' : DEBT_CATEGORIES.has(p.category) ? 'debt' : 'equity')
+export const productBucket = (p?: Product): AssetBucket => (!p ? 'equity' : p.type === 'sif' ? 'alternatives' : p.category === 'Gold FoF' ? 'gold' : DEBT_CATEGORIES.has(p.category) ? 'debt' : 'equity')
 const product = (id?: string) => PRODUCTS.find((p) => p.id === id)
 const round = (v: number, to = 500) => Math.round(v / to) * to
 let seq = 0

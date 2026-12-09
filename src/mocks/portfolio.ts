@@ -44,7 +44,7 @@ export const BUCKET_OF: Record<AssetClass, AssetBucket> = {
 }
 
 /** Debt mutual funds count as debt */
-export const DEBT_CATEGORIES = new Set(['Corporate bond', 'Short duration'])
+export const DEBT_CATEGORIES = new Set(['Corporate bond', 'Short duration', 'Liquid'])
 
 /** Typical yearly return by asset class, as [low, high] %, for making up cost and XIRR */
 const RETURN: Record<AssetClass, [number, number]> = {
@@ -92,7 +92,7 @@ function holding(
     source,
     assetClass,
     // Debt funds count as debt, whether on our shelf or not
-    bucket: (product && DEBT_CATEGORIES.has(product.category)) || (assetClass === 'mf' && !product && /liquid|bond|debt|duration|gilt|money market/i.test(name)) ? 'debt' : BUCKET_OF[assetClass],
+    bucket: product?.category === 'Gold FoF' ? 'gold' : (product && DEBT_CATEGORIES.has(product.category)) || (assetClass === 'mf' && !product && /liquid|bond|debt|duration|gilt|money market/i.test(name)) ? 'debt' : BUCKET_OF[assetClass],
     name,
     institution,
     invested,

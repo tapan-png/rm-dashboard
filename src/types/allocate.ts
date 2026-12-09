@@ -249,3 +249,15 @@ export interface RebalanceEvent {
   preview: EventPreview
   funnel?: EventFunnel
 }
+
+/** A model as client screens use it (same shape as ModelPortfolio in engagement types) */
+export interface ModelPortfolioLike {
+  id: string
+  name: string
+  riskLabel: string
+  riskLevel?: number
+  horizon: string
+  funds: { productId: string; weight: number }[]
+  expectedReturn: number
+  note?: string
+}

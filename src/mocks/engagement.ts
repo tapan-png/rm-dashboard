@@ -6,6 +6,8 @@ import { addDays, addYears, format, subDays, subHours } from 'date-fns'
 import { CLIENTS } from '@/mocks/clients'
 import { PRODUCTS, seeded } from '@/mocks/products'
 import type { Client, RiskProfile } from '@/types/client'
+import { toClientModel } from '@/lib/allocateEngine'
+import { MASTER_MODELS, PROFILE, UNIVERSE } from '@/mocks/allocate'
 import type { AppActivity, Goal, GoalKind, ModelPortfolio, Proposal } from '@/types/engagement'
 
 const TODAY = new Date(2026, 11, 9, 9, 30)
@@ -16,7 +18,14 @@ const name = (id: string) => PRODUCTS.find((p) => p.id === id)?.name ?? id
 
 /* ---------- Model portfolios ---------- */
 
-export const MODELS: ModelPortfolio[] = [
+/**
+ * The client-side model portfolios are the published Allocate master models
+ * (Billions Products › MF Portfolio), each resolved to its funds.
+ */
+export const MODELS: ModelPortfolio[] = MASTER_MODELS.filter((m) => m.status === 'published').map((m) => toClientModel(m, UNIVERSE, PROFILE[m.riskLevel]?.ret ?? 10))
+
+/** The five models before Allocate; kept only so older saved proposals still show a name */
+export const LEGACY_MODELS: ModelPortfolio[] = [
   {
     id: 'mp-01',
     name: 'Conservative Income',
@@ -92,7 +101,7 @@ export const MODELS: ModelPortfolio[] = [
 ]
 
 /** The model each risk profile starts from */
-export const MODEL_FOR_RISK: Record<RiskProfile, string> = { conservative: 'mp-01', moderate: 'mp-02', aggressive: 'mp-04' }
+export const MODEL_FOR_RISK: Record<RiskProfile, string> = { conservative: 'am-2', moderate: 'am-4', aggressive: 'am-5' }
 
 
 /* ---------- Goals ---------- */
@@ -126,7 +135,7 @@ export const GOALS: Goal[] = CLIENTS.filter((c) => c.stage === 'client').flatMap
       current,
       monthlySip: kind === 'emergency' ? 0 : roundTo(target * (0.001 + rnd() * 0.004), 1000),
       expectedReturn: kind === 'emergency' ? 6.5 : kind === 'education' ? 11.5 : 12,
-      modelId: kind === 'education' ? 'mp-05' : kind === 'emergency' ? undefined : MODEL_FOR_RISK[c.riskProfile],
+      modelId: kind === 'emergency' ? 'am-1' : MODEL_FOR_RISK[c.riskProfile],
     }
   })
 })
@@ -218,15 +227,11 @@ function proposal(
 }
 
 export const MOCK_PROPOSALS: Proposal[] = [
-  proposal('c-001', 'mp-04', 'viewed', 3, { 'mf-tejas-midcap': [10, 'Already holds a mid-cap fund outside Billions'], 'mf-kestrel-emerging': [25], 'mf-sahyadri-flexi': [30] }, 5000000, 300000, `Aarav, this keeps your long-horizon plan with less in the mid-cap fund you already hold elsewhere. Happy to walk you through it over coffee.`, ['Less in a fund you already hold', 'Bigger flexi cap core'], 1041),
-  proposal('c-003', 'mp-04', 'accepted', 26, { 'sif-northbridge-ex100': [15, 'A bigger SIF cushion for a falling market'], 'mf-tejas-short': [5] }, 2500000, 150000, 'Rohan, as discussed: a little more in the long-short SIF to soften falls.', ['A bigger SIF cushion'], 1022),
-  proposal('c-011', 'mp-04', 'sent', 2, { 'mf-tejas-midcap': [25], 'mf-kestrel-bluechip': [10] }, 10000000, 500000, 'Arjun, your model plan with a little more in mid caps, since you have 10+ years.', ['More in mid caps'], 1046),
-  proposal('c-022', 'mp-02', 'declined', 34, { 'sif-altiva-hybrid-ls': [0, 'Prefers to avoid SIFs for now'], 'mf-altiva-baf': [35] }, 1500000, 75000, 'Pooja, a simpler mix without SIFs, as you asked.', ['No SIFs', 'More in balanced advantage'], 1009),
-  proposal('c-025', 'mp-04', 'expired', 40, {}, 2000000, 100000, 'Rahul, here’s the model plan for your long-term money.', [], 1004),
+  proposal('c-001', 'am-5', 'viewed', 3, { 'mf-tejas-midcap': [10, 'Already holds a mid-cap fund outside Billions'], 'mf-northbridge-flexi': [25] }, 5000000, 300000, `Aarav, this keeps your long-horizon plan with less in the mid-cap fund you already hold elsewhere. Happy to walk you through it over coffee.`, ['Less in a fund you already hold', 'Bigger flexi cap core'], 1041),
+  proposal('c-003', 'am-5', 'accepted', 26, { 'sif-kestrel-equity-ls': [10, 'A SIF cushion for a falling market'], 'mf-kestrel-bluechip': [7] }, 2500000, 150000, 'Rohan, as discussed: a long-short SIF in place of part of the large-cap fund, to soften falls.', ['Adds a long-short SIF', 'Less in large caps'], 1022),
+  proposal('c-011', 'am-5', 'sent', 2, { 'mf-tejas-midcap': [20], 'mf-kestrel-bluechip': [12] }, 10000000, 500000, 'Arjun, your model plan with a little more in mid caps, since you have 10+ years.', ['More in mid caps'], 1046),
+  proposal('c-022', 'am-4', 'declined', 34, { 'mf-meru-global': [0, 'Prefers to keep money in India'], 'mf-northbridge-flexi': [20] }, 1500000, 75000, 'Pooja, a mix without the international fund, as you asked.', ['No international fund', 'More in flexi cap'], 1009),
+  proposal('c-025', 'am-5', 'expired', 40, {}, 2000000, 100000, 'Rahul, here’s the model plan for your long-term money.', [], 1004),
 ]
 
-/** A starting draft for any client: their risk profile's model, untouched. */
-export const defaultModelFor = (c: Client) => MODELS.find((m) => m.id === MODEL_FOR_RISK[c.riskProfile])!
-
-export const modelName = (id: string) => MODELS.find((m) => m.id === id)?.name ?? id
 export const productName = name

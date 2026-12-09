@@ -63,6 +63,8 @@ export interface ModelPortfolio {
   id: string
   name: string
   riskLabel: string
+  /** Allocate risk level, 1 (capital preservation) to 6 (aggressive growth) */
+  riskLevel?: number
   horizon: string
   funds: { productId: string; weight: number }[]
   /** Return the model aims for over the horizon, % a year */

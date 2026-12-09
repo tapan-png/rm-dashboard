@@ -84,9 +84,14 @@ function Manage({ ctx, pf, onChange }: { ctx: ClientCtx; pf: ClientModelPortfoli
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-lg font-semibold">{model?.name}</p>
+          <p className="flex items-baseline gap-2 text-lg font-semibold">
+            {model?.name}
+            <Link to={`/billions-products/mf-portfolio?tab=models&model=${pf.modelId}`} className="text-xs font-normal text-brand-800 hover:underline">
+              View model
+            </Link>
+          </p>
           <p className="text-xs text-muted-foreground">
-            {model?.riskLabel} · started {format(parseISO(pf.startedAt), 'd MMM yyyy')} · {pf.lines.length} funds
+            {model?.riskLevel ? `Risk ${model.riskLevel} of 6 · ` : ''}{model?.horizon} · started {format(parseISO(pf.startedAt), 'd MMM yyyy')} · {pf.lines.length} funds
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -4,12 +4,10 @@
  * tactical tilts, fund statuses, rebalance events) is kept in localStorage.
  */
 import { addDays, format } from 'date-fns'
+import { effectiveTargets, resolveSlots as resolveWith, sleeves, type ResolvedSlot } from '@/lib/allocateEngine'
 import { ACTION_REASONS, ADOPTION_HISTORY, ALLOCATE_TODAY, driftByCategory, MASTER_MODELS, MODEL_STATS, REBALANCE_EVENTS, UNIVERSE } from '@/mocks/allocate'
 import { seeded } from '@/mocks/products'
 import {
-  CATEGORY_SLEEVE,
-  type AllocCategory,
-  type AssetSleeve,
   type EventFunnel,
   type EventPreview,
   type FundStatus,
@@ -109,69 +107,10 @@ export { driftByCategory }
 /** Soft band around a target: ± min(5 pp, 20% of target) */
 export const softBand = (target: number) => Math.min(5, target * 0.2)
 
-/** Strategic targets with active tactical tilts applied */
-export function effectiveTargets(m: MasterModel): Record<string, number> {
-  const out: Record<string, number> = {}
-  for (const c of m.categories) out[c.category] = c.target
-  for (const o of m.overlays.filter((x) => x.status === 'active')) for (const [k, v] of Object.entries(o.deltas)) out[k] = (out[k] ?? 0) + (v ?? 0)
-  return out
-}
-
-/** Equity, debt and gold, % (strategic or effective) */
-export function sleeves(m: MasterModel, effective = false): Record<AssetSleeve, number> {
-  const t = effective ? effectiveTargets(m) : Object.fromEntries(m.categories.map((c) => [c.category, c.target]))
-  const out: Record<AssetSleeve, number> = { equity: 0, debt: 0, gold: 0 }
-  for (const [k, v] of Object.entries(t)) out[CATEGORY_SLEEVE[k as AllocCategory]] += v
-  return out
-}
-
-export interface ResolvedSlot {
-  category: AllocCategory
-  rank: number
-  weight: number
-  fund?: UniverseFund
-  /** Why the top-ranked fund wasn't used */
-  skipped: string[]
-}
+export { effectiveTargets, sleeves, type ResolvedSlot }
 
 /** The engine's fund choice for each slot: highest-ranked eligible fund, no fund twice */
-export function resolveSlots(m: MasterModel, list: UniverseFund[] = universe()): ResolvedSlot[] {
-  const used = new Set<string>()
-  const eff = effectiveTargets(m)
-  const out: ResolvedSlot[] = []
-  for (const c of m.categories) {
-    // Tilts scale the category's slots
-    const scale = c.target ? (eff[c.category] ?? c.target) / c.target : 1
-    const ranked = list.filter((f) => f.category === c.category).sort((a, b) => b.score - a.score)
-    for (const sl of [...c.slots].sort((a, b) => a.rank - b.rank)) {
-      const skipped: string[] = []
-      let pick: UniverseFund | undefined
-      for (const f of ranked) {
-        if (used.has(f.id)) {
-          skipped.push(`${f.name}: already selected`)
-          continue
-        }
-        if (f.status !== 'preferred' && f.status !== 'approved') {
-          skipped.push(`${f.name}: ${f.status === 'hold-only' ? 'hold only' : f.status}`)
-          continue
-        }
-        if (!f.open) {
-          skipped.push(`${f.name}: closed to new money`)
-          continue
-        }
-        if (f.score < 85) {
-          skipped.push(`${f.name}: score ${f.score}, below 85`)
-          continue
-        }
-        pick = f
-        break
-      }
-      if (pick) used.add(pick.id)
-      out.push({ category: c.category, rank: sl.rank, weight: +(sl.weight * scale).toFixed(1), fund: pick, skipped })
-    }
-  }
-  return out
-}
+export const resolveSlots = (m: MasterModel, list: UniverseFund[] = universe()) => resolveWith(m, list)
 
 /** The SIF sleeve for the Advanced variant (₹25 L+): its fund and where its weight comes from */
 export function sifSlot(m: MasterModel, list: UniverseFund[] = universe()) {
