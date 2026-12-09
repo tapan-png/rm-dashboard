@@ -30,7 +30,7 @@ const MONTHLY: BulkType[] = ['sip', 'stp', 'swp']
 const INTO: BulkType[] = ['switch', 'stp']
 type AmountMode = 'same' | 'pct' | 'holding'
 
-const STEPS = ['What to send', 'Clients', 'Amounts', 'Review and send']
+const STEPS = ['Clients', 'What to send', 'Amounts', 'Review and send']
 const TYPE_ORDER: ProductType[] = ['mf', 'sif', 'pms', 'private', 'cat3']
 const SIP_DAYS = [1, 5, 7, 10, 15, 20, 25, 28]
 const TOGGLE_ON = 'data-[state=on]:border-primary data-[state=on]:bg-brand-50 data-[state=on]:text-brand-800'
@@ -42,8 +42,8 @@ const typesFor = (p: Product): BulkType[] => (p.type === 'mf' ? ['lumpsum', 'sip
 const product = (id: string) => PRODUCTS.find((p) => p.id === id)
 
 /**
- * One product to many clients. Four steps: product and order type, clients,
- * amounts, then a review that runs each client's checks before sending.
+ * One product to many clients. Four steps: clients, then the product and
+ * order type, amounts, then a review that runs each client's checks before sending.
  */
 export function BulkOrderForm({
   initialProductId,
@@ -116,7 +116,7 @@ export function BulkOrderForm({
   const total = sendList.reduce((s, c) => s + amountOf(c), 0)
 
   const canNext =
-    step === 0 ? !!p && (!INTO.includes(type) || !!to) : step === 1 ? selected.size > 0 : step === 2 ? chosen.every((c) => amountOf(c) > 0) : sendList.length > 0
+    step === 0 ? selected.size > 0 : step === 1 ? !!p && (!INTO.includes(type) || !!to) : step === 2 ? chosen.every((c) => amountOf(c) > 0) : sendList.length > 0
 
   const goNext = () => {
     if (step === 2) {
@@ -176,7 +176,8 @@ export function BulkOrderForm({
       </ol>
 
       <div className="space-y-5 p-5">
-        {step === 0 && (
+        {step === 0 && <StepClients product={p} type={type} selected={selected} setSelected={setSelected} />}
+        {step === 1 && (
           <StepProduct
             p={p}
             to={to}
@@ -190,7 +191,6 @@ export function BulkOrderForm({
             }}
           />
         )}
-        {step === 1 && p && <StepClients product={p} type={type} selected={selected} setSelected={setSelected} />}
         {step === 2 && p && (
           <StepAmounts
             product={p}
@@ -235,7 +235,7 @@ export function BulkOrderForm({
           </Button>
         )}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
-          {step >= 1 && `${selected.size} selected`}
+          {`${selected.size} selected`}
           {step === 3 && ` · ${sendList.length} will get it · ${formatCompactINR(total)}${MONTHLY.includes(type) ? ' a month' : ''}`}
         </span>
         {step < 3 ? (
@@ -272,7 +272,7 @@ function defaultNote(p: Product, type: BulkType, to?: Product) {
   return `${p.name} fits what we’ve discussed for your portfolio. Approve in the app to invest.`
 }
 
-/* ---------- Step 1 ---------- */
+/* ---------- Step 2 ---------- */
 
 function StepProduct({
   p,
@@ -419,7 +419,7 @@ function StepProduct({
   )
 }
 
-/* ---------- Step 2 ---------- */
+/* ---------- Step 1 ---------- */
 
 function StepClients({
   product,
@@ -427,7 +427,8 @@ function StepClients({
   selected,
   setSelected,
 }: {
-  product: Product
+  /** Set when the RM comes back to this step after picking what to send */
+  product?: Product
   type: BulkType
   selected: Set<string>
   setSelected: (s: Set<string>) => void
@@ -435,18 +436,18 @@ function StepClients({
   const [q, setQ] = useState('')
   const [risk, setRisk] = useState<RiskProfile | 'all'>('all')
   const [segment, setSegment] = useState<Segment | 'all'>('all')
-  const [holds, setHolds] = useState<'any' | 'yes' | 'no'>(FROM_HOLDING.includes(type) ? 'yes' : 'any')
+  const [holds, setHolds] = useState<'any' | 'yes' | 'no'>(product && FROM_HOLDING.includes(type) ? 'yes' : 'any')
   const [accredited, setAccredited] = useState(false)
 
-  const pool = CLIENTS.filter((c) => type === 'interest' || c.stage === 'client')
+  const pool = CLIENTS.filter((c) => (product && type === 'interest') || c.stage === 'client')
   const list = pool.filter((c) => {
-    const h = holdingOf(c.id, product.id)
+    const h = product ? holdingOf(c.id, product.id) : 0
     const needle = q.trim().toLowerCase()
     return (
       (!needle || c.name.toLowerCase().includes(needle) || c.city.toLowerCase().includes(needle) || c.mobile.includes(needle)) &&
       (risk === 'all' || c.riskProfile === risk) &&
       (segment === 'all' || c.segment === segment) &&
-      (holds === 'any' || (holds === 'yes' ? h > 0 : h === 0)) &&
+      (!product || holds === 'any' || (holds === 'yes' ? h > 0 : h === 0)) &&
       (!accredited || c.accredited)
     )
   })
@@ -462,7 +463,7 @@ function StepClients({
     else next.add(id)
     setSelected(next)
   }
-  const holders = pool.filter((c) => holdingOf(c.id, product.id) > 0).length
+  const holders = product ? pool.filter((c) => holdingOf(c.id, product.id) > 0).length : 0
   const picked = CLIENTS.filter((c) => selected.has(c.id))
 
   return (
@@ -520,7 +521,7 @@ function StepClients({
             ))}
           </SelectContent>
         </Select>
-        {product.type === 'mf' || product.type === 'sif' ? (
+        {product && (product.type === 'mf' || product.type === 'sif') ? (
           <Select value={holds} onValueChange={(v) => setHolds(v as 'any' | 'yes' | 'no')} disabled={FROM_HOLDING.includes(type)}>
             <SelectTrigger className="w-52" aria-label="Holds this fund">
               <SelectValue />
@@ -549,19 +550,19 @@ function StepClients({
               <th className="px-3 py-2 text-left font-medium">Client</th>
               <th className="px-3 py-2 text-left font-medium">Profile</th>
               <th className="px-3 py-2 text-right font-medium">With Billions</th>
-              <th className="px-3 py-2 text-right font-medium">In this fund</th>
+              {product && <th className="px-3 py-2 text-right font-medium">In this fund</th>}
             </tr>
           </thead>
           <tbody>
             {list.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={product ? 5 : 4} className="px-3 py-8 text-center text-muted-foreground">
                   No clients match these filters.
                 </td>
               </tr>
             )}
             {list.map((c) => {
-              const h = holdingOf(c.id, product.id)
+              const h = product ? holdingOf(c.id, product.id) : 0
               return (
                 <tr key={c.id} className={cn('cursor-pointer border-t hover:bg-muted/50', selected.has(c.id) && 'bg-brand-50/60')} onClick={() => toggle(c.id)}>
                   <td className="px-3 py-2">
@@ -582,7 +583,7 @@ function StepClients({
                     {c.kyc !== 'verified' && <span className="block text-caution-1000">KYC {c.kyc}</span>}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{c.aum ? formatCompactINR(c.aum) : '–'}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{h ? formatCompactINR(h) : <span className="text-muted-foreground">–</span>}</td>
+                  {product && <td className="px-3 py-2 text-right tabular-nums">{h ? formatCompactINR(h) : <span className="text-muted-foreground">–</span>}</td>}
                 </tr>
               )
             })}
@@ -590,7 +591,7 @@ function StepClients({
         </table>
       </div>
       <p className="text-xs text-muted-foreground">
-        {list.length} shown{type !== 'interest' ? '. Leads aren’t listed: they need an account before they can transact.' : '.'}
+        {list.length} shown{product && type === 'interest' ? '.' : '. Leads aren’t listed: they need an account before they can transact.'} Next, pick what to send; each client’s checks run on the review step.
       </p>
     </div>
   )
