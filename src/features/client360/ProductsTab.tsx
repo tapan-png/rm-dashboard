@@ -1,32 +1,23 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
-import { Check, ExternalLink, Loader2, Sparkles, Undo2, Wand2 } from 'lucide-react'
+import { Loader2, Undo2, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { modelById, proposalsOf, withdrawProposal } from '@/api/customers'
-import { Badge } from '@/components/ui/badge'
+import { icDecision, modelById, proposalsOf, withdrawProposal } from '@/api/customers'
 import { Button } from '@/components/ui/button'
 import { formatCompactINR } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { eligibility, FAMILY, FAMILY_LINK, FAMILY_ORDER, nudgesFor, type ProductFamily } from '@/features/customers/insights'
 import { defaultModelFor, productName } from '@/mocks/engagement'
-import { PRODUCTS } from '@/mocks/products'
 import { PROPOSAL_STATUS_LABEL, type Proposal } from '@/types/engagement'
-import type { ProductType } from '@/types/product'
 import type { ClientCtx } from './Client360'
-import { InvestButton } from './InvestButton'
 import { TailorDialog } from './TailorDialog'
+import { ProductShelf } from './ProductShelf'
 import { Empty, Section } from './bits'
 
-const SHELF_TYPE: Partial<Record<ProductFamily, ProductType>> = { mf: 'mf', sif: 'sif', pms: 'pms', private: 'private', cat3: 'cat3' }
-
 export function ProductsTab(ctx: ClientCtx) {
-  const { client, summary, portfolio } = ctx
+  const { client } = ctx
   const [tailoring, setTailoring] = useState(false)
   const [, setVersion] = useState(0)
   const proposals = proposalsOf(client.id)
-  const nudges = nudgesFor(summary, portfolio.holdings)
-  const worth = new Map(nudges.map((n) => [n.family, n.why]))
   const model = defaultModelFor(client)
   const open = proposals.find((p) => p.status === 'sent' || p.status === 'viewed')
   const accepted = proposals.find((p) => p.status === 'accepted')
@@ -75,77 +66,18 @@ export function ProductsTab(ctx: ClientCtx) {
         </div>
       </Section>
 
-      <Section title="Billions products" description="What they hold with Billions, what they could buy, and what doesn’t suit them yet.">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {FAMILY_ORDER.filter((f) => f !== 'model').map((f) => {
-            const held = summary.families.get(f)
-            const el = eligibility(client, f, summary.netWorth)
-            const type = SHELF_TYPE[f]
-            const pick = type ? PRODUCTS.filter((p) => p.type === type && p.houseView !== 'negative')[0] : undefined
-            const heldHere = portfolio.holdings.filter((h) => h.source === 'billions' && familyOfClass(h.assetClass) === f)
-            return (
-              <div key={f} className={cn('flex flex-col gap-2 rounded-lg border p-3', held !== undefined && 'border-brand-200 bg-brand-50/50', worth.has(f) && 'border-positive-700/40')}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{FAMILY[f].label}</p>
-                    <p className="text-xs text-muted-foreground">{FAMILY[f].how}</p>
-                  </div>
-                  {held !== undefined ? (
-                    <Badge variant="secondary" className="bg-brand-100 font-normal text-brand-800">
-                      <Check />
-                      Holds
-                    </Badge>
-                  ) : worth.has(f) ? (
-                    <Badge variant="secondary" className="bg-positive-100 font-normal text-positive-900">
-                      <Sparkles />
-                      Worth suggesting
-                    </Badge>
-                  ) : !el.ok ? (
-                    <Badge variant="outline" className="font-normal text-muted-foreground">
-                      Not eligible
-                    </Badge>
-                  ) : null}
-                </div>
-                {held !== undefined ? (
-                  <div className="text-sm">
-                    <p className="font-semibold tabular-nums">{formatCompactINR(held)}</p>
-                    <p className="truncate text-xs text-muted-foreground">{heldHere.map((h) => h.name).join(', ')}</p>
-                  </div>
-                ) : worth.has(f) ? (
-                  <p className="text-xs">{worth.get(f)}</p>
-                ) : !el.ok ? (
-                  <p className="text-xs text-muted-foreground">{el.why}</p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">Doesn’t hold any yet.</p>
-                )}
-                <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                  {el.ok && pick && <InvestButton client={client} label={held !== undefined ? 'Add more' : 'Invest or suggest'} variant="outline" />}
-                  {FAMILY_LINK[f] && (
-                    <Button asChild size="sm" variant="ghost">
-                      <Link to={FAMILY_LINK[f]!}>
-                        Research
-                        <ExternalLink />
-                      </Link>
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </Section>
+      <ProductShelf ctx={ctx} />
 
       {tailoring && <TailorDialog ctx={ctx} onClose={() => setTailoring(false)} />}
     </div>
   )
 }
 
-function familyOfClass(cls: string): ProductFamily | undefined {
-  return (['mf', 'sif', 'baskets', 'global', 'pms', 'cat3', 'private', 'startups', 'preipo', 'gold', 'bonds', 'fd'] as const).find((f) => f === cls)
-}
 
 const STATUS_STYLE: Record<Proposal['status'], string> = {
   draft: 'bg-muted text-muted-foreground',
+  'ic-review': 'bg-caution-100 text-caution-1000',
+  'ic-returned': 'bg-negative-100 text-negative-800',
   sent: 'bg-brand-100 text-brand-800',
   viewed: 'bg-caution-100 text-caution-1000',
   accepted: 'bg-positive-100 text-positive-900',
@@ -174,7 +106,37 @@ function ProposalRow({ p, onChange }: { p: Proposal; onChange: () => void }) {
         {p.status === 'accepted' && ' · switches and the new SIP were placed'}
       </p>
       {p.differences.length > 0 && <p className="mt-1 text-xs">{p.differences.join(' · ')}</p>}
-      {(p.status === 'sent' || p.status === 'viewed') && (
+      {p.icReasons?.length ? <p className="mt-1 text-xs text-caution-1000">Investment Committee: {p.icReasons.join('; ')}.</p> : null}
+      {p.icNote && <p className="text-xs text-muted-foreground">IC note: {p.icNote}</p>}
+      {p.status === 'ic-review' && (
+        <div className="mt-1 flex gap-1">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7"
+            onClick={async () => {
+              await icDecision(p.id, true, 'Approved as proposed.')
+              toast.success('Approved. It’s now in the client’s app.')
+              onChange()
+            }}
+          >
+            IC approves (demo)
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7"
+            onClick={async () => {
+              await icDecision(p.id, false, 'Keep each fund within 10 points of the model.')
+              toast.success('Sent back to you with a note.')
+              onChange()
+            }}
+          >
+            IC sends it back (demo)
+          </Button>
+        </div>
+      )}
+      {(p.status === 'sent' || p.status === 'viewed' || p.status === 'ic-review') && (
         <Button
           size="sm"
           variant="ghost"

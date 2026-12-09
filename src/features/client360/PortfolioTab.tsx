@@ -70,12 +70,11 @@ export function PortfolioTab(ctx: ClientCtx) {
             </div>
           )}
           <Allocation holdings={holdings} total={total} />
+          <EquitySplit holdings={holdings} />
         </Section>
 
         <div className="space-y-4">{scope !== 'billions' ? <Tracking ctx={ctx} /> : <BillionsNote ctx={ctx} />}</div>
       </div>
-
-      <EquitySplit holdings={holdings} />
 
       <Section title="Holdings" description={`${holdings.length} holdings, grouped by asset class, largest first. Click an amount to sort within that class.`}>
         {holdings.length === 0 ? (
@@ -211,7 +210,10 @@ function HoldingsTable({ holdings, total }: { holdings: PortfolioHolding[]; tota
                   return (
                     <tr key={h.id} className="border-b border-dashed last:border-0">
                       <td className="max-w-72 py-2 pr-3 pl-7">
-                        <span className="block truncate">{h.name}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="truncate">{h.name}</span>
+                          {h.distributor && h.source !== 'billions' && <span className="shrink-0 rounded bg-caution-100 px-1.5 py-px text-xs text-caution-1000">Regular elsewhere</span>}
+                        </span>
                         <span className="block truncate text-xs text-muted-foreground">{detailOf(h)}</span>
                       </td>
                       <td className="py-2 pr-3">
@@ -247,7 +249,7 @@ function HoldingsTable({ holdings, total }: { holdings: PortfolioHolding[]; tota
 function detailOf(h: PortfolioHolding) {
   const bits: string[] = []
   if (h.source !== 'manual') bits.push(h.institution)
-  if (h.plan) bits.push(h.plan === 'direct' ? 'Direct plan' : 'Regular plan')
+  if (h.plan) bits.push(h.plan === 'direct' ? 'Direct plan' : h.distributor ? `Regular plan via ${h.distributor.name} (${h.distributor.arn})` : 'Regular plan')
   if (h.ratePct) bits.push(`${h.ratePct}% a year`)
   if (h.maturity) bits.push(`matures ${format(parseISO(h.maturity), 'd MMM yyyy')}`)
   if (h.account && h.assetClass !== 'equity') bits.push(h.account)
@@ -403,7 +405,7 @@ function BillionsNote({ ctx }: { ctx: ClientCtx }) {
 
 const CAP_COLOR: Record<CapBucket, string> = { large: 'var(--chart-1)', mid: 'var(--chart-2)', small: 'var(--chart-4)', us: 'var(--chart-3)' }
 
-/** Market cap and sector split of the equity part, looking through funds to their stocks */
+/** Market cap and sector split of the equity part, inside the net worth box; funds counted by what they hold */
 function EquitySplit({ holdings }: { holdings: PortfolioHolding[] }) {
   const { caps, total, sectors } = equitySplit(holdings)
   if (!total) return null
@@ -412,14 +414,18 @@ function EquitySplit({ holdings }: { holdings: PortfolioHolding[] }) {
   const top = sectors[0]
   const smallMid = pct((caps.get('small') ?? 0) + (caps.get('mid') ?? 0))
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Section title="Market cap split" description={`Across stocks, baskets, equity funds and PMS (${formatCompactINR(total)}), with funds counted by what they hold. US stocks are left out.`}>
+    <div className="mt-5 grid gap-6 border-t pt-4 md:grid-cols-2">
+      <div className="min-w-0 space-y-3">
+        <div>
+          <h3 className="text-sm font-medium">Market cap split</h3>
+          <p className="text-xs text-muted-foreground">Across stocks, baskets, equity funds and PMS ({formatCompactINR(total)}). US stocks left out.</p>
+        </div>
         <div className="flex h-3 gap-0.5 overflow-hidden rounded-sm" aria-hidden>
           {caps4.map((k) => (
             <span key={k} style={{ width: `${pct(caps.get(k)!)}%`, background: CAP_COLOR[k] }} />
           ))}
         </div>
-        <ul className="mt-3 space-y-1.5 text-sm">
+        <ul className="space-y-1.5 text-sm">
           {caps4.map((k) => (
             <li key={k} className="flex items-center gap-2">
               <span className="size-2.5 rounded-sm" style={{ background: CAP_COLOR[k] }} />
@@ -429,11 +435,15 @@ function EquitySplit({ holdings }: { holdings: PortfolioHolding[] }) {
             </li>
           ))}
         </ul>
-        {smallMid >= 40 && <p className="mt-3 rounded-md bg-caution-100 px-3 py-2 text-xs text-caution-1000">{formatPct(smallMid, 0)} of their equity is in mid and small caps, which swing more in a fall.</p>}
-      </Section>
-      <Section title="Sector concentration" description="Same assets, by sector.">
+        {smallMid >= 40 && <p className="rounded-md bg-caution-100 px-3 py-2 text-xs text-caution-1000">{formatPct(smallMid, 0)} of their equity is in mid and small caps, which swing more in a fall.</p>}
+      </div>
+      <div className="min-w-0 space-y-3">
+        <div>
+          <h3 className="text-sm font-medium">Sector concentration</h3>
+          <p className="text-xs text-muted-foreground">Same assets, by sector.</p>
+        </div>
         <ul className="space-y-2 text-sm">
-          {sectors.slice(0, 7).map(([name, v]) => (
+          {sectors.slice(0, 6).map(([name, v]) => (
             <li key={name}>
               <span className="flex justify-between gap-3">
                 <span className="truncate">{name}</span>
@@ -446,11 +456,11 @@ function EquitySplit({ holdings }: { holdings: PortfolioHolding[] }) {
           ))}
         </ul>
         {top && pct(top[1]) >= 30 && (
-          <p className="mt-3 rounded-md bg-caution-100 px-3 py-2 text-xs text-caution-1000">
+          <p className="rounded-md bg-caution-100 px-3 py-2 text-xs text-caution-1000">
             {formatPct(pct(top[1]), 0)} of their equity is in {top[0].toLowerCase()} companies.
           </p>
         )}
-      </Section>
+      </div>
     </div>
   )
 }

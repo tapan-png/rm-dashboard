@@ -42,26 +42,50 @@ function differencesOf(lines: ProposalLine[]): string[] {
   return [...new Set(out)].slice(0, 4)
 }
 
-export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => void }) {
+/** Above this lump sum, any change from the model goes to the Investment Committee */
+const IC_LUMPSUM = 1e7
+
+/**
+ * Why an edited plan needs the Investment Committee before it reaches the
+ * client: big moves from the model, funds from outside it, a riskier model
+ * than their profile, a large ticket, or an RM below senior level.
+ */
+export function icReasons(opts: { lines: ProposalLine[]; modelId: string; profileModelId: string; lumpsum: number; rmDesignation: string }): string[] {
+  const { lines, modelId, profileModelId, lumpsum, rmDesignation } = opts
+  const edited = modelId !== profileModelId || lines.some((l) => l.weight !== l.modelWeight)
+  if (!edited) return []
+  const out: string[] = []
+  const shifted = lines.filter((l) => Math.abs(l.weight - l.modelWeight) > MAX_SHIFT && (l.weight > 0 || l.modelWeight > 0))
+  if (shifted.length) out.push(`${shifted.length} ${shifted.length === 1 ? 'fund moves' : 'funds move'} more than ${MAX_SHIFT} points from the model`)
+  const added = lines.filter((l) => l.modelWeight === 0 && l.weight > 0)
+  if (added.length) out.push(`Adds ${added.length === 1 ? 'a fund' : `${added.length} funds`} from outside the model`)
+  const order = ['mp-01', 'mp-02', 'mp-05', 'mp-03', 'mp-04']
+  if (order.indexOf(modelId) > order.indexOf(profileModelId)) out.push('Uses a riskier model than their risk profile')
+  if (lumpsum >= IC_LUMPSUM) out.push('Lump sum of ₹1 Cr or more with changes')
+  if (!/senior|lead|head/i.test(rmDesignation)) out.push('Edits by RMs below senior level are reviewed')
+  return out
+}
+
+export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initialGoalId }: { ctx: ClientCtx; onClose: () => void; initialLumpsum?: number; initialSip?: number; initialGoalId?: string }) {
   const { client, portfolio } = ctx
   const { profile } = useAuth()
   const goals = goalsOf(client.id)
   const [modelId, setModelId] = useState(defaultModelFor(client).id)
-  const [goalId, setGoalId] = useState<string>('none')
+  const [goalId, setGoalId] = useState<string>(initialGoalId ?? 'none')
   const [lines, setLines] = useState<ProposalLine[]>(() => linesFor(defaultModelFor(client).id))
   // Start from part of their idle cash, between ₹5 L and ₹50 L
-  const [lumpsum, setLumpsum] = useState(() => Math.round(Math.min(5000000, Math.max(500000, ctx.summary.idleCash * 0.5)) / 100000) * 100000)
-  const [sip, setSip] = useState(50000)
+  const [lumpsum, setLumpsum] = useState(() => initialLumpsum ?? Math.round(Math.min(5000000, Math.max(500000, ctx.summary.idleCash * 0.5)) / 100000) * 100000)
+  const [sip, setSip] = useState(initialSip ?? 50000)
   const first = client.name.split(' ')[0]
   const [note, setNote] = useState(`${first}, here’s your plan, set up for your ${client.riskProfile} profile. Take a look and tell me what you think.`)
   const [saving, setSaving] = useState(false)
 
   const total = lines.reduce((s, l) => s + l.weight, 0)
   const diffs = useMemo(() => differencesOf(lines), [lines])
-  const bigShifts = lines.filter((l) => Math.abs(l.weight - l.modelWeight) > MAX_SHIFT && l.weight > 0)
   const heldFunds = new Set(portfolio.holdings.filter((h) => h.productId).map((h) => h.productId!))
   const alreadyHeld = lines.filter((l) => heldFunds.has(l.productId) && l.weight > 0)
   const valid = total === 100 && (lumpsum > 0 || sip > 0)
+  const ic = icReasons({ lines, modelId, profileModelId: defaultModelFor(client).id, lumpsum, rmDesignation: profile.designation })
 
   const pickModel = (id: string) => {
     setModelId(id)
@@ -96,8 +120,8 @@ export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => 
     if (!valid) return
     setSaving(true)
     try {
-      const p = await sendProposal({ clientId: client.id, modelId, goalId: goalId === 'none' ? undefined : goalId, lines, lumpsum, sip, note: note.trim(), differences: diffs })
-      toast.success(`${p.ref} sent. ${first} sees it as “Ready to review” in the app.`)
+      const p = await sendProposal({ clientId: client.id, modelId, goalId: goalId === 'none' ? undefined : goalId, lines, lumpsum, sip, note: note.trim(), differences: diffs, icReasons: ic.length ? ic : undefined })
+      toast.success(ic.length ? `${p.ref} sent to the Investment Committee. It goes to ${first} once approved.` : `${p.ref} sent. ${first} sees it as “Ready to review” in the app.`)
       onClose()
     } catch {
       toast.error('Couldn’t send the proposal. Try again.')
@@ -229,11 +253,13 @@ export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => 
               </table>
             </div>
             {total !== 100 && <p className="text-xs text-destructive">Weights add up to {total}%. They need to make 100%.</p>}
-            {bigShifts.length > 0 && (
-              <p className="flex items-start gap-1.5 text-xs text-caution-1000">
+            {ic.length > 0 && (
+              <div className="flex items-start gap-1.5 rounded-md bg-caution-100 px-3 py-2 text-xs text-caution-1000">
                 <TriangleAlert className="mt-px size-3.5 shrink-0" />
-                {bigShifts.map((l) => productName(l.productId)).join(', ')} moved more than {MAX_SHIFT} points from the model. Your team lead will see this.
-              </p>
+                <span>
+                  This goes to the Investment Committee for approval first: {ic.join('; ')}.
+                </span>
+              </div>
             )}
           </div>
 
@@ -284,7 +310,7 @@ export function TailorDialog({ ctx, onClose }: { ctx: ClientCtx; onClose: () => 
             </Button>
             <Button type="submit" disabled={!valid || saving}>
               {saving ? <Loader2 className="animate-spin" /> : <Send />}
-              Send to the app
+              {ic.length ? 'Send for IC approval' : 'Send to the app'}
             </Button>
           </DialogFooter>
         </form>

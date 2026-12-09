@@ -92,6 +92,8 @@ export interface PortfolioHolding {
   productId?: string
   /** Mutual funds: regular plan through a distributor, or direct */
   plan?: 'regular' | 'direct'
+  /** Regular plans held elsewhere: the distributor (broker) and its ARN */
+  distributor?: { name: string; arn: string }
   /** Amount put in, ₹ */
   invested: number
   /** Value today, ₹ */

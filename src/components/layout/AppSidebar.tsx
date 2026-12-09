@@ -29,7 +29,8 @@ import type { NavNode } from '@/types/navigation'
 export function AppSidebar() {
   const { profile } = useAuth()
   const { pathname } = useLocation()
-  const cms = dashboardFor(pathname).id === 'cms'
+  const dash = dashboardFor(pathname)
+  const cms = dash.id !== 'rm'
 
   return (
     <Sidebar collapsible="icon">
@@ -38,14 +39,14 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="gap-2 pt-2">
-        {/* The CMS dashboard has no modules yet, only its home */}
+        {/* The other dashboards have no modules yet, only a home */}
         {cms && (
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu className="gap-1.5">
                 <SidebarMenuItem>
-                  <SidebarMenuButton asChild isActive={pathname === '/cms'} tooltip="CMS Home">
-                    <Link to="/cms">
+                  <SidebarMenuButton asChild isActive={pathname === dash.home} tooltip={`${dash.name} home`}>
+                    <Link to={dash.home}>
                       <House />
                       <span>Home</span>
                     </Link>

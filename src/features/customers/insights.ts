@@ -105,6 +105,7 @@ export function familiesHeld(c: Client, holdings = holdingsOf(c.id)): Map<Produc
 export type FlagId =
   | 'call-request'
   | 'stuck'
+  | 'regular-funds'
   | 'new'
   | 'overdue'
   | 'not-tracking'
@@ -121,6 +122,7 @@ export type FlagId =
 export const FLAG_LABEL: Record<FlagId, string> = {
   'call-request': 'Booked a call in the app',
   stuck: 'Stuck in the app',
+  'regular-funds': 'Regular funds elsewhere',
   new: 'New to you',
   overdue: 'Overdue for a call',
   'not-tracking': 'Not tracking assets',
@@ -138,6 +140,7 @@ export const FLAG_LABEL: Record<FlagId, string> = {
 export const FLAG_TONE: Record<FlagId, 'risk' | 'warn' | 'good' | 'info'> = {
   'call-request': 'good',
   stuck: 'warn',
+  'regular-funds': 'good',
   new: 'info',
   overdue: 'warn',
   'not-tracking': 'info',
@@ -203,6 +206,7 @@ export function summarize(c: Client, now: Date): CustomerSummary {
   const flags: FlagId[] = []
   if (callRequestsOf(c.id).length) flags.push('call-request')
   if (incompleteFlowsOf(c.id).length) flags.push('stuck')
+  if (regularElsewhere(holdings).length) flags.push('regular-funds')
   if (c.stage !== 'lead' && !last && differenceInCalendarDays(now, parseISO(c.assignedAt)) <= 30) flags.push('new')
   if (c.stage === 'client' && days !== null && days > NO_CONTACT_DAYS[c.segment]) flags.push('overdue')
   if (activity.some((a) => a.signal === 'risk' && a.kind === 'redeem-started')) flags.push('redeem')
@@ -327,7 +331,7 @@ export function nudgesFor(s: CustomerSummary, holdings: PortfolioHolding[]): Nud
   if (s.maturingSoon > 0)
     out.push({ family: 'bonds', title: 'Reinvest a maturing FD', why: `${formatCompactINR(s.maturingSoon)} matures in the next 30 days.` })
   if (can('private')) out.push({ family: 'private', title: 'Private funds', why: 'Accredited and holds no private markets yet. Two Cat II funds are open now.' })
-  if (can('pms')) out.push({ family: 'pms', title: 'PMS', why: `A ${c.riskProfile} investor with ${formatCompactINR(s.netWorth)} tracked; a concentrated PMS can sit beside their funds.` })
+  if (can('pms')) out.push({ family: 'pms', title: 'PMS', why: `${c.riskProfile === 'aggressive' ? 'An' : 'A'} ${c.riskProfile} investor with ${formatCompactINR(s.netWorth)} tracked; a concentrated PMS can sit beside their funds.` })
   if (can('sif')) out.push({ family: 'sif', title: 'SIFs', why: 'Long-short SIFs soften falls without leaving equity.' })
   if (can('global')) out.push({ family: 'global', title: 'US stocks', why: 'Nothing outside India yet; LRS allows up to $2.5 lakh a year.' })
   if (can('gold') && (byBucket(holdings).get('gold') ?? 0) < s.netWorth * 0.03) out.push({ family: 'gold', title: 'Gold', why: 'Less than 3% in gold.' })
@@ -355,6 +359,20 @@ const STOCK_SECTOR: Record<string, string> = {
   'Bharti Airtel': 'Telecom',
   'Sun Pharma': 'Healthcare',
 }
+
+/** A typical diversified Indian equity fund's sector mix, for funds we can't look through */
+const TYPICAL_SECTORS: [string, number][] = [
+  ['Financials', 0.31],
+  ['IT', 0.12],
+  ['Consumer discretionary', 0.1],
+  ['Industrials', 0.1],
+  ['Energy', 0.08],
+  ['Healthcare', 0.07],
+  ['Consumer staples', 0.07],
+  ['Materials', 0.07],
+  ['Telecom', 0.04],
+  ['Utilities', 0.04],
+]
 
 const BASKET_SECTOR: Record<string, string> = {
   'Billions Banking Leaders basket': 'Financials',
@@ -386,6 +404,14 @@ export function equitySplit(holdings: PortfolioHolding[]) {
       addCap('small', (equityValue * (f.smallCapPct ?? 0)) / eq)
       const total = p.holdings.reduce((s, x) => s + x.weight, 0)
       for (const x of p.holdings) addSector(x.sector, (equityValue * x.weight) / (total || 1))
+    } else if (h.assetClass === 'mf' && !/liquid/i.test(h.name)) {
+      // Funds outside the shelf: estimate from the category in the name
+      const n = h.name.toLowerCase()
+      const [l, m, sm] = n.includes('index') ? [100, 0, 0] : n.includes('midcap') && !n.includes('large') ? [10, 70, 20] : n.includes('large & midcap') ? [50, 40, 10] : n.includes('small') ? [5, 15, 80] : n.includes('value') ? [70, 20, 10] : [65, 20, 15]
+      addCap('large', (h.value * l) / 100)
+      addCap('mid', (h.value * m) / 100)
+      addCap('small', (h.value * sm) / 100)
+      for (const [sector, w] of TYPICAL_SECTORS) addSector(sector, h.value * w)
     } else if (h.assetClass === 'equity') {
       addCap('large', h.value)
       addSector(STOCK_SECTOR[h.name] ?? 'Other', h.value)
@@ -399,3 +425,6 @@ export function equitySplit(holdings: PortfolioHolding[]) {
   const sectorList = [...sectors.entries()].sort((a, b) => b[1] - a[1])
   return { caps, total, sectors: sectorList }
 }
+
+/** Regular-plan mutual funds bought through another distributor: candidates to move to Billions' ARN */
+export const regularElsewhere = (holdings: PortfolioHolding[]) => holdings.filter((h) => h.assetClass === 'mf' && h.source !== 'billions' && h.plan === 'regular' && h.distributor)

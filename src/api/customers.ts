@@ -275,6 +275,8 @@ export async function getProposals(): Promise<Proposal[]> {
 }
 
 export interface NewProposal {
+  /** When set, the plan waits for the Investment Committee before it reaches the client */
+  icReasons?: string[]
   clientId: string
   modelId: string
   goalId?: string
@@ -293,19 +295,20 @@ export async function sendProposal(input: NewProposal): Promise<Proposal> {
   propSeq += 1
   write('rm-dashboard:proposal-seq', propSeq)
   const now = new Date()
+  const needsIc = !!input.icReasons?.length
   const p: Proposal = {
     ...input,
     id: crypto.randomUUID(),
     ref: `TP-26-${propSeq}`,
-    status: 'sent',
+    status: needsIc ? 'ic-review' : 'sent',
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
-    sentAt: now.toISOString(),
-    expiresAt: addDays(now, PROPOSAL_DAYS).toISOString(),
+    sentAt: needsIc ? undefined : now.toISOString(),
+    expiresAt: needsIc ? undefined : addDays(now, PROPOSAL_DAYS).toISOString(),
   }
   // A new proposal replaces any still waiting in the client's app
   const changes = read<Record<string, Partial<Proposal>>>(KEYS.proposals + '-changes', {})
-  for (const old of allProposals()) if (old.clientId === input.clientId && (old.status === 'sent' || old.status === 'viewed')) changes[old.id] = { status: 'withdrawn', updatedAt: now.toISOString() }
+  for (const old of allProposals()) if (old.clientId === input.clientId && ['sent', 'viewed', 'ic-review', 'ic-returned'].includes(old.status)) changes[old.id] = { status: 'withdrawn', updatedAt: now.toISOString() }
   write(KEYS.proposals + '-changes', changes)
   write(KEYS.proposals, [...read<Proposal[]>(KEYS.proposals, []), p])
   return p
@@ -456,4 +459,36 @@ export async function setActionItemDone(noteId: string, itemId: string, done: bo
     n.id !== noteId ? n : { ...n, items: n.items.map((i) => (i.id === itemId ? { ...i, status: done ? ('done' as const) : ('open' as const), doneAt: done ? new Date().toISOString() : undefined } : i)) },
   )
   write(KEYS.meetingNotes, all)
+}
+
+/** Demo only: the Investment Committee approves (the plan goes to the client) or sends it back with a note */
+export async function icDecision(id: string, approve: boolean, note?: string): Promise<void> {
+  await delay()
+  const all = read<Record<string, Partial<Proposal>>>(KEYS.proposals + '-changes', {})
+  const now = new Date()
+  all[id] = approve
+    ? { status: 'sent', sentAt: now.toISOString(), expiresAt: addDays(now, PROPOSAL_DAYS).toISOString(), updatedAt: now.toISOString(), icNote: note }
+    : { status: 'ic-returned', updatedAt: now.toISOString(), icNote: note }
+  write(KEYS.proposals + '-changes', all)
+}
+
+/* ---------- New-client plan ---------- */
+
+/** Where each AMC's change-of-distributor form is */
+export type ArnStatus = 'not-started' | 'sent' | 'signed' | 'submitted' | 'done'
+
+export interface ClientPlan {
+  arn: Record<string, ArnStatus>
+  lumpsum?: number
+  sip?: number
+}
+
+export const planOf = (clientId: string): ClientPlan => read<Record<string, ClientPlan>>(KEYS.plans, {})[clientId] ?? { arn: {} }
+
+export async function savePlan(clientId: string, patch: Partial<ClientPlan>): Promise<void> {
+  await delay()
+  const all = read<Record<string, ClientPlan>>(KEYS.plans, {})
+  const cur = all[clientId] ?? { arn: {} }
+  all[clientId] = { ...cur, ...patch, arn: { ...cur.arn, ...patch.arn } }
+  write(KEYS.plans, all)
 }

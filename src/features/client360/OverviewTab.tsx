@@ -12,7 +12,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { formatCompactINR } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { FLAG_STYLE } from '@/features/customers/CustomerBits'
-import { FLAG_LABEL, FLAG_TONE, FAMILY, nudgesFor, type FlagId } from '@/features/customers/insights'
+import { FLAG_LABEL, FLAG_TONE, FAMILY, nudgesFor, regularElsewhere, type FlagId } from '@/features/customers/insights'
 import type { ClientCtx, TabId } from './Client360'
 import { Empty, Section } from './bits'
 import { goalProgress } from './goalMath'
@@ -25,6 +25,10 @@ function flagAction(flag: FlagId, ctx: ClientCtx): { text: string; tab?: TabId; 
     case 'call-request':
     case 'stuck':
       return { text: '' }
+    case 'regular-funds': {
+      const r = regularElsewhere(ctx.portfolio.holdings)
+      return { text: `${r.length} regular-plan ${r.length === 1 ? 'fund' : 'funds'} (${formatCompactINR(r.reduce((x, h) => x + h.value, 0))}) through other distributors. Move them to Billions’ ARN.`, tab: 'plan' }
+    }
     case 'new':
       return { text: `Assigned to you ${formatDistanceToNowStrict(parseISO(ctx.client.assignedAt), { addSuffix: true })}. Introduce yourself.`, schedule: true }
     case 'overdue':
@@ -62,6 +66,15 @@ export function OverviewTab(ctx: ClientCtx) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
+        {client.stage === 'app' && (
+          <button type="button" onClick={() => goTo('plan')} className="flex w-full items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4 text-left hover:bg-brand-100">
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">Get {client.name.split(' ')[0]} started</span>
+              <span className="block text-sm text-muted-foreground">Move their regular funds to Billions, risk profile, goals, how much to invest, then a model portfolio plan.</span>
+            </span>
+            <ArrowRight className="size-5 text-brand-700" />
+          </button>
+        )}
         <Section title="To act on" description="Worked out from their holdings, SIPs and what they do in the app.">
           {summary.flags.length === 0 ? (
             <Empty>Nothing needs you right now.</Empty>

@@ -16,6 +16,7 @@ export const KEYS = {
   proposals: 'rm-dashboard:proposals',
   assignments: 'rm-dashboard:assignments',
   goals: 'rm-dashboard:goals',
+  plans: 'rm-dashboard:plans',
   callsBooked: 'rm-dashboard:calls-booked',
   profiles: 'rm-dashboard:profiles',
   risk: 'rm-dashboard:risk-profiles',

@@ -170,6 +170,13 @@ function billionsHoldings(c: Client): PortfolioHolding[] {
 const BANKS = ['HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra Bank', 'State Bank of India']
 const BROKERS = ['CDSL · Zerodha', 'CDSL · Groww', 'NSDL · ICICI Direct', 'CDSL · HDFC Securities']
 const STOCKS = ['HDFC Bank', 'Reliance Industries', 'Infosys', 'ICICI Bank', 'TCS', 'Bajaj Finance', 'Larsen & Toubro', 'ITC', 'Titan', 'Kotak Mahindra Bank', 'Axis Bank', 'Bharti Airtel', 'Asian Paints', 'Sun Pharma']
+/** Other distributors clients bought regular plans through (fictional ARNs) */
+const DISTRIBUTORS = [
+  { name: 'HDFC Bank wealth desk', arn: 'ARN-0012' },
+  { name: 'Prudent Advisors', arn: 'ARN-41245' },
+  { name: 'NJ Wealth partner', arn: 'ARN-77801' },
+  { name: 'Family CA (independent)', arn: 'ARN-158203' },
+]
 const OTHER_FUNDS = ['Aster Flexi Cap Fund', 'Aster Midcap Fund', 'Meru Large & Midcap Fund', 'Meru Liquid Fund', 'Coromandel Value Fund', 'Coromandel Index Fund – Nifty 50']
 const PROPERTIES = ['Flat in Worli', 'Flat in Bandra', 'Villa in Alibaug', 'Office in BKC', 'Plot near Lonavala', 'Flat in Whitefield', 'Flat in Gurugram Sector 54']
 
@@ -251,7 +258,9 @@ function externalHoldings(c: Client): { holdings: PortfolioHolding[]; accounts: 
     // Some clients hold the same fund outside Billions too, often in the direct plan
     const same = i === 0 && billionsMfs.length && rnd() < 0.4 ? PRODUCTS.find((p) => p.id === billionsMfs[0].productId) : undefined
     const name = same ? same.name : otherFunds[i]
-    out.push(holding(rnd, c, 'mfc', 'mf', name, same?.house ?? name.split(' ')[0] + ' Mutual Fund', v, { plan: rnd() < 0.6 ? 'direct' : 'regular', productId: same?.id, account: `Folio ${2000000 + Math.floor(rnd() * 7999999)}` }))
+    const plan = rnd() < 0.55 ? 'direct' : 'regular'
+    const dist = DISTRIBUTORS[Math.floor(rnd() * DISTRIBUTORS.length)]
+    out.push(holding(rnd, c, 'mfc', 'mf', name, same?.house ?? name.split(' ')[0] + ' Mutual Fund', v, { plan, distributor: plan === 'regular' ? dist : undefined, productId: same?.id, account: `Folio ${2000000 + Math.floor(rnd() * 7999999)}` }))
   })
   linked('mfc', 'CAMS and KFintech', 'Mutual fund folios')
   if (level === 'partial') {

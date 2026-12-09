@@ -122,6 +122,7 @@ export default function App() {
           <Route path="/customers/households" element={<Navigate to="/customers/clients?list=households" replace />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/cms" element={<CmsPage />} />
+          <Route path="/performance" element={<CmsPage title="RM Performance" description="How RMs are doing against their targets, across the team. Not designed yet." />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

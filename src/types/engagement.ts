@@ -74,10 +74,12 @@ export interface ModelPortfolio {
  * Tailored portfolio proposals. The client sees "Ready to review" in the app and
  * accepts with an OTP; accepting places the switches and the new SIP mix.
  */
-export type ProposalStatus = 'draft' | 'sent' | 'viewed' | 'accepted' | 'declined' | 'expired' | 'withdrawn'
+export type ProposalStatus = 'draft' | 'ic-review' | 'ic-returned' | 'sent' | 'viewed' | 'accepted' | 'declined' | 'expired' | 'withdrawn'
 
 export const PROPOSAL_STATUS_LABEL: Record<ProposalStatus, string> = {
   draft: 'Draft',
+  'ic-review': 'With Investment Committee',
+  'ic-returned': 'Sent back by IC',
   sent: 'Sent',
   viewed: 'Viewed by client',
   accepted: 'Accepted',
@@ -120,4 +122,7 @@ export interface Proposal {
   sentAt?: string
   viewedAt?: string
   expiresAt?: string
+  /** Why the plan needs the Investment Committee's approval before it goes to the client */
+  icReasons?: string[]
+  icNote?: string
 }
