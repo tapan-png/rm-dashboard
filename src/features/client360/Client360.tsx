@@ -33,7 +33,7 @@ const TABS = [
   { id: 'portfolio', label: 'Portfolio' },
   { id: 'products', label: 'Products' },
   { id: 'analysis', label: 'Analysis' },
-  { id: 'orders', label: 'SIPs & orders' },
+  { id: 'orders', label: 'SIP & Orders' },
   { id: 'goals', label: 'Goals' },
   { id: 'activity', label: 'Activity' },
   { id: 'reports', label: 'Reports' },
