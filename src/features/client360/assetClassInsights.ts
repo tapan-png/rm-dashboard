@@ -70,7 +70,7 @@ export interface AssetClassRow {
 }
 
 const TONE_RANK: Record<InsightTone, number> = { warn: 0, good: 1, info: 2 }
-const top3 = (list: ClassInsight[]) => [...list].sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]).slice(0, 3)
+const ranked = (list: ClassInsight[]) => [...list].sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone])
 
 /** One row per asset class the customer holds, largest first */
 export function assetClassRows(client: Client, holdings: PortfolioHolding[], now: Date): AssetClassRow[] {
@@ -98,7 +98,7 @@ export function assetClassRows(client: Client, holdings: PortfolioHolding[], now
       xirr: weightedXirr(list),
       target,
       delta: target === null ? null : shareOfFinancial - target,
-      insights: top3(insights),
+      insights: ranked(insights),
       action,
     })
   }
@@ -115,7 +115,7 @@ interface Input {
 }
 type Builder = (i: Input) => { insights: ClassInsight[]; action?: ClassAction }
 
-const equity: Builder = ({ client, list, all, value }) => {
+const equity: Builder = ({ client, list, value }) => {
   const insights: ClassInsight[] = []
   let action: ClassAction | undefined
   // Largest single holding within equity
@@ -133,20 +133,19 @@ const equity: Builder = ({ client, list, all, value }) => {
   const us = sum(list.filter((h) => h.assetClass === 'global'))
   if (us) insights.push({ tone: 'info', text: `US stocks are ${formatPct(pct(us, value), 0)} of equity, a hedge against the rupee.` })
   // Funds trailing their benchmark
-  const lag = lagging(all)
+  const lag = lagging(list)
   if (lag.length) {
     const lagValue = lag.reduce((s, l) => s + l.holding.value, 0)
     insights.push({ tone: 'warn', text: `${lag.length} ${lag.length === 1 ? 'fund trails' : 'funds trail'} the benchmark by 3 points or more (${formatCompactINR(lagValue)}).` })
-    action = { label: 'See better funds', to: '/research/products/mf' }
   }
   // Regular plans held through other distributors
-  const reg = regularElsewhere(all)
+  const reg = regularElsewhere(list)
   if (reg.length) {
     insights.push({ tone: 'good', text: `${formatCompactINR(sum(reg))} in ${reg.length} regular ${reg.length === 1 ? 'plan' : 'plans'} with other distributors could move to Billions.` })
     action ??= { label: 'Open portfolio', tab: 'portfolio' }
   }
   // Funds that own the same stocks
-  const ov = overlaps(all)[0]
+  const ov = overlaps(list)[0]
   if (ov && ov.pct >= 25) insights.push({ tone: 'warn', text: `${ov.a.name} and ${ov.b.name} share ${formatPct(ov.pct, 0)} of their stocks.` })
   return { insights, action }
 }

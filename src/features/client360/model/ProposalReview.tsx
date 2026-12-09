@@ -18,7 +18,7 @@ import { ACTION_LABEL, type Goal, type ProposalAction, type ProposalActionKind, 
 import { BUCKET_LABEL, BUCKET_ORDER, type AssetBucket } from '@/types/portfolio'
 import type { ClientCtx } from '../Client360'
 import { proposalPdf } from './proposalPdf'
-import { afterActions, buildActions, capLabel, snapshot } from './proposalPlan'
+import { afterActions, buildActions, capLabel, groupActions, snapshot } from './proposalPlan'
 
 export interface PlanDraft {
   modelId: string
@@ -121,50 +121,60 @@ export function ProposalReview({ ctx, draft, planIc, goals, onBack, onDone }: { 
             }}
           />
         )}
-        <ul className="divide-y border-y">
-          {actions.map((a) => {
-            const edited = !a.manual && auto.get(a.id) !== a.note
-            return (
-              <li key={a.id} className="grid gap-2 py-3 sm:grid-cols-[5.5rem_1fr_7rem]">
-                <span>
-                  <span className={cn('inline-block rounded px-1.5 py-px text-xs font-medium', KIND_STYLE[a.kind])}>{ACTION_LABEL[a.kind]}</span>
-                  {a.manual && <span className="mt-1 block text-xs text-caution-1000">Added by you</span>}
+        <div className="space-y-4">
+          {groupActions(actions).map((g) => (
+            <div key={g.kind}>
+              <h4 className="flex flex-wrap items-baseline gap-2 border-b pb-1.5">
+                <span className={cn('rounded px-1.5 py-px text-xs font-medium', KIND_STYLE[g.kind])}>{ACTION_LABEL[g.kind]}</span>
+                <span className="text-xs text-muted-foreground">
+                  {g.items.length} {g.items.length === 1 ? 'fund' : 'funds'} · {formatCompactINR(g.total)}
+                  {MONTHLY.includes(g.kind) ? ' a month' : ''}
                 </span>
-                <div className="min-w-0 space-y-1.5">
-                  <p className="text-sm">
-                    {a.name}
-                    {a.toName && (
-                      <>
-                        <ArrowRight className="mx-1 inline size-3.5 text-muted-foreground" />
-                        {a.toName}
-                      </>
-                    )}
-                    {a.startsOn && <span className="text-muted-foreground"> · from {format(parseISO(a.startsOn), 'MMM yyyy')}</span>}
-                  </p>
-                  <Textarea rows={2} value={a.note} onChange={(e) => setNote(a.id, e.target.value)} className="min-h-0 text-sm" aria-label={`Note for ${ACTION_LABEL[a.kind]} ${a.name}`} />
-                  <span className="flex gap-3">
-                    {edited && (
-                      <button type="button" className="inline-flex items-center gap-1 text-xs text-brand-800 hover:underline" onClick={() => setNote(a.id, auto.get(a.id)!)}>
-                        <RotateCcw className="size-3" />
-                        Use the suggested note
-                      </button>
-                    )}
-                    {a.manual && (
-                      <button type="button" className="inline-flex items-center gap-1 text-xs text-destructive hover:underline" onClick={() => setActions((as) => as.filter((x) => x.id !== a.id))}>
-                        <Trash2 className="size-3" />
-                        Remove
-                      </button>
-                    )}
-                  </span>
-                </div>
-                <span className="text-right text-sm font-semibold tabular-nums">
-                  {formatCompactINR(a.amount)}
-                  {MONTHLY.includes(a.kind) && <span className="block text-xs font-normal text-muted-foreground">a month{a.months ? ` × ${a.months}` : ''}</span>}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
+              </h4>
+              <ul className="divide-y divide-dashed">
+                {g.items.map((a) => {
+                  const edited = !a.manual && auto.get(a.id) !== a.note
+                  return (
+                    <li key={a.id} className="grid gap-2 py-3 sm:grid-cols-[1fr_7rem]">
+                      <div className="min-w-0 space-y-1.5">
+                        <p className="text-sm">
+                          {a.name}
+                          {a.toName && (
+                            <>
+                              <ArrowRight className="mx-1 inline size-3.5 text-muted-foreground" />
+                              {a.toName}
+                            </>
+                          )}
+                          {a.startsOn && <span className="text-muted-foreground"> · from {format(parseISO(a.startsOn), 'MMM yyyy')}</span>}
+                          {a.manual && <span className="ml-2 text-xs text-caution-1000">Added by you</span>}
+                        </p>
+                        <Textarea rows={2} value={a.note} onChange={(e) => setNote(a.id, e.target.value)} className="min-h-0 text-sm" aria-label={`Note for ${ACTION_LABEL[a.kind]} ${a.name}`} />
+                        <span className="flex gap-3">
+                          {edited && (
+                            <button type="button" className="inline-flex items-center gap-1 text-xs text-brand-800 hover:underline" onClick={() => setNote(a.id, auto.get(a.id)!)}>
+                              <RotateCcw className="size-3" />
+                              Use the suggested note
+                            </button>
+                          )}
+                          {a.manual && (
+                            <button type="button" className="inline-flex items-center gap-1 text-xs text-destructive hover:underline" onClick={() => setActions((as) => as.filter((x) => x.id !== a.id))}>
+                              <Trash2 className="size-3" />
+                              Remove
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                      <span className="text-right text-sm font-semibold tabular-nums">
+                        {formatCompactINR(a.amount)}
+                        {MONTHLY.includes(a.kind) && <span className="block text-xs font-normal text-muted-foreground">a month{a.months ? ` × ${a.months}` : ''}</span>}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
       </div>
 
       {ic.length > 0 ? (

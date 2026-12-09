@@ -13,6 +13,29 @@ export interface PdfLine {
   right?: string
 }
 
+export type Rgb = [number, number, number]
+
+/**
+ * A CSS colour (a token like var(--chart-1) included) as 0–1 RGB, so PDFs use
+ * the same palette as the screen. Falls back to grey outside a browser.
+ */
+export function cssRgb(color: string): Rgb {
+  try {
+    const el = document.createElement('span')
+    el.style.color = color
+    document.body.appendChild(el)
+    const resolved = getComputedStyle(el).color
+    el.remove()
+    const ctx = document.createElement('canvas').getContext('2d')!
+    ctx.fillStyle = resolved
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+    return [r / 255, g / 255, b / 255]
+  } catch {
+    return [0.6, 0.6, 0.6]
+  }
+}
+
 const PAGE_W = 595
 const PAGE_H = 842
 const MARGIN = 50
@@ -149,6 +172,45 @@ export class PdfCanvas {
 
   rect(x: number, y: number, w: number, h: number, width = 0.6) {
     this.ops.push(`${width} w ${x} ${PAGE_H - y - h} ${w} ${h} re S`)
+  }
+
+  /** A filled polygon, colour as 0–1 RGB */
+  fillPolygon(points: [number, number][], rgb: Rgb) {
+    if (points.length < 3) return
+    const [r, g, b] = rgb.map((v) => v.toFixed(3))
+    const path = points.map(([x, y], i) => `${x.toFixed(1)} ${(PAGE_H - y).toFixed(1)} ${i ? 'l' : 'm'}`).join(' ')
+    this.ops.push(`q ${r} ${g} ${b} rg ${path} h f Q`)
+  }
+
+  fillRect(x: number, y: number, w: number, h: number, rgb: Rgb) {
+    this.fillPolygon([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], rgb)
+  }
+
+  /**
+   * A pie (or donut, with `hole`) centred on cx, cy. Slices start at twelve
+   * o'clock and go clockwise; values needn't add to 100.
+   */
+  pie(cx: number, cy: number, radius: number, slices: { value: number; rgb: Rgb }[], hole = 0) {
+    const total = slices.reduce((s, x) => s + x.value, 0)
+    if (!total) return
+    let a = -Math.PI / 2
+    for (const sl of slices) {
+      const sweep = (sl.value / total) * Math.PI * 2
+      if (sweep <= 0) continue
+      const steps = Math.max(2, Math.ceil(sweep / (Math.PI / 60)))
+      const outer: [number, number][] = []
+      for (let i = 0; i <= steps; i++) {
+        const t = a + (sweep * i) / steps
+        outer.push([cx + radius * Math.cos(t), cy + radius * Math.sin(t)])
+      }
+      const inner: [number, number][] = []
+      if (hole > 0) for (let i = steps; i >= 0; i--) {
+        const t = a + (sweep * i) / steps
+        inner.push([cx + hole * Math.cos(t), cy + hole * Math.sin(t)])
+      }
+      this.fillPolygon(hole > 0 ? [...outer, ...inner] : [[cx, cy], ...outer], sl.rgb)
+      a += sweep
+    }
   }
 
   toBlob(): Blob {

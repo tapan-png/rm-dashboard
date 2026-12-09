@@ -1,10 +1,13 @@
 /** The proposal as a PDF: allocation today and after, market caps, and every action with its note */
 import { format, parseISO } from 'date-fns'
 import { formatCompactINR } from '@/lib/format'
-import { PdfCanvas } from '@/lib/pdf'
+import { cssRgb, PdfCanvas, type Rgb } from '@/lib/pdf'
 import { ACTION_LABEL, type AllocationSnapshot, type ProposalAction } from '@/types/engagement'
 import { BUCKET_LABEL, BUCKET_ORDER, type AssetBucket } from '@/types/portfolio'
-import { capLabel } from './proposalPlan'
+import { BUCKET_COLOR } from '../bits'
+import { capLabel, groupActions } from './proposalPlan'
+
+const CAP_COLOR: Record<string, string> = { large: 'var(--chart-1)', mid: 'var(--chart-2)', small: 'var(--chart-3)', us: 'var(--chart-4)' }
 
 export interface ProposalPdfInput {
   ref: string
@@ -41,45 +44,72 @@ export function proposalPdf(f: ProposalPdfInput): Blob {
   y += 20
   if (f.note) y = pdf.para(L, y, f.note, R - L, { size: 9.5, italic: true }) + 6
 
-  // Allocation
-  const table = (title: string, rows: [string, number, number][]) => {
-    need(30 + rows.length * 14)
+  // Allocation and market caps: a donut for today and one for the plan, with a legend of paired bars
+  const grey = cssRgb('var(--muted-foreground)')
+  const chart = (title: string, keys: string[], label: (k: string) => string, color: (k: string) => Rgb, before: Record<string, number>, after: Record<string, number>) => {
+    if (!keys.length) return
+    const rowH = 20
+    const h = Math.max(128, 34 + keys.length * rowH)
+    need(h + 30)
+    y += 6
     pdf.text(L, y, title, { size: 11, bold: true })
-    y += 16
-    pdf.text(L, y, '', { size: 8 })
-    pdf.text(360, y, 'Today', { size: 8, bold: true, align: 'right' })
-    pdf.text(450, y, 'Proposed', { size: 8, bold: true, align: 'right' })
-    pdf.text(R, y, 'Change', { size: 8, bold: true, align: 'right' })
-    y += 4
-    pdf.line(L, y, R, y)
-    y += 12
-    for (const [label, a, b] of rows) {
-      const d = b - a
-      pdf.text(L, y, label, { size: 9 })
-      pdf.text(360, y, `${a.toFixed(1)}%`, { size: 9, align: 'right' })
-      pdf.text(450, y, `${b.toFixed(1)}%`, { size: 9, align: 'right' })
-      pdf.text(R, y, Math.abs(d) < 0.05 ? '–' : `${d > 0 ? '+' : '-'}${Math.abs(d).toFixed(1)} pts`, { size: 9, align: 'right' })
-      y += 14
+    y += 14
+    const top = y
+    // Two donuts
+    for (const [i, which, data] of [[0, 'Today', before], [1, 'Proposed', after]] as const) {
+      const cx = L + 55 + i * 120
+      const cy = top + 56
+      pdf.pie(cx, cy, 48, keys.map((k) => ({ value: data[k] ?? 0, rgb: color(k) })), 26)
+      pdf.text(cx, cy + 3, which, { size: 8.5, bold: true, align: 'center' })
     }
-    y += 8
+    // Legend: swatch, name, today and proposed bars, change
+    const lx = 300
+    pdf.text(lx + 150, top + 6, 'Today', { size: 7.5, align: 'right' })
+    pdf.text(lx + 205, top + 6, 'Proposed', { size: 7.5, align: 'right' })
+    pdf.text(R, top + 6, 'Change', { size: 7.5, align: 'right' })
+    let ly = top + 22
+    for (const k of keys) {
+      const a0 = before[k] ?? 0
+      const b0 = after[k] ?? 0
+      const d = b0 - a0
+      pdf.fillRect(lx, ly - 7, 7, 7, color(k))
+      pdf.text(lx + 11, ly, label(k), { size: 8.5 })
+      pdf.text(lx + 150, ly, `${a0.toFixed(1)}%`, { size: 8.5, align: 'right' })
+      pdf.text(lx + 205, ly, `${b0.toFixed(1)}%`, { size: 8.5, bold: true, align: 'right' })
+      pdf.text(R, ly, Math.abs(d) < 0.05 ? '-' : `${d > 0 ? '+' : '-'}${Math.abs(d).toFixed(1)} pts`, { size: 8.5, align: 'right' })
+      // Paired bars under the row: today in grey, proposed in the class colour
+      pdf.fillRect(lx + 11, ly + 5, Math.max(0.5, (a0 / 100) * 200), 2, grey)
+      pdf.fillRect(lx + 11, ly + 8, Math.max(0.5, (b0 / 100) * 200), 2, color(k))
+      ly += rowH
+    }
+    y = top + h
   }
   const bucketKeys = BUCKET_ORDER.filter((k) => f.before.buckets[k] || f.after.buckets[k])
-  table('Asset allocation', bucketKeys.map((k) => [BUCKET_LABEL[k as AssetBucket], f.before.buckets[k] ?? 0, f.after.buckets[k] ?? 0]))
+  chart('Asset allocation', bucketKeys, (k) => BUCKET_LABEL[k as AssetBucket], (k) => cssRgb(BUCKET_COLOR[k] ?? 'var(--muted-foreground)'), f.before.buckets, f.after.buckets)
   const capKeys = ['large', 'mid', 'small', 'us'].filter((k) => f.before.caps[k] || f.after.caps[k])
-  if (capKeys.length) table('Equity by market cap', capKeys.map((k) => [capLabel(k), f.before.caps[k] ?? 0, f.after.caps[k] ?? 0]))
+  chart('Equity by market cap', capKeys, capLabel, (k) => cssRgb(CAP_COLOR[k] ?? 'var(--muted-foreground)'), f.before.caps, f.after.caps)
 
-  // Actions
+  // Actions, clubbed under one heading per kind
   need(40)
-  pdf.text(L, y, 'What we’ll do', { size: 11, bold: true })
+  pdf.text(L, y, 'What we will do', { size: 11, bold: true })
   y += 16
-  for (const a of f.actions) {
-    need(44)
-    const amount = ['sip', 'stp', 'swp'].includes(a.kind) ? `${formatCompactINR(a.amount)} a month${a.months ? ` x ${a.months}` : ''}` : formatCompactINR(a.amount)
-    pdf.text(L, y, ACTION_LABEL[a.kind], { size: 9, bold: true })
-    pdf.para(100, y, `${a.name}${a.toName ? ` -> ${a.toName}` : ''}${a.startsOn ? ` (from ${format(parseISO(a.startsOn), 'MMM yyyy')})` : ''}`, 360, { size: 9 })
-    pdf.text(R, y, amount, { size: 9, align: 'right' })
+  for (const g of groupActions(f.actions)) {
+    const monthly = ['sip', 'stp', 'swp'].includes(g.kind)
+    need(50)
+    pdf.text(L, y, ACTION_LABEL[g.kind], { size: 10, bold: true })
+    pdf.text(R, y, `${g.items.length} ${g.items.length === 1 ? 'fund' : 'funds'} | ${formatCompactINR(g.total)}${monthly ? ' a month' : ''}`, { size: 8.5, align: 'right' })
+    y += 4
+    pdf.line(L, y, R, y, 0.4)
     y += 12
-    y = pdf.para(100, y, a.note, R - 100, { size: 8.5 }) + 4
+    for (const a of g.items) {
+      need(36)
+      const amount = monthly ? `${formatCompactINR(a.amount)} a month${a.months ? ` x ${a.months}` : ''}` : formatCompactINR(a.amount)
+      pdf.para(L + 10, y, `${a.name}${a.toName ? ` -> ${a.toName}` : ''}${a.startsOn ? ` (from ${format(parseISO(a.startsOn), 'MMM yyyy')})` : ''}`, 400, { size: 9, bold: true })
+      pdf.text(R, y, amount, { size: 9, align: 'right' })
+      y += 12
+      y = pdf.para(L + 10, y, a.note, R - L - 10, { size: 8.5 }) + 5
+    }
+    y += 6
   }
 
   need(60)

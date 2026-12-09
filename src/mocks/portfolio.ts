@@ -91,7 +91,8 @@ function holding(
     clientId: client.id,
     source,
     assetClass,
-    bucket: product && DEBT_CATEGORIES.has(product.category) ? 'debt' : BUCKET_OF[assetClass],
+    // Debt funds count as debt, whether on our shelf or not
+    bucket: (product && DEBT_CATEGORIES.has(product.category)) || (assetClass === 'mf' && !product && /liquid|bond|debt|duration|gilt|money market/i.test(name)) ? 'debt' : BUCKET_OF[assetClass],
     name,
     institution,
     invested,

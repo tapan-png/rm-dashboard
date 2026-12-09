@@ -11,10 +11,10 @@ import { productName } from '@/mocks/engagement'
 import { DEBT_CATEGORIES } from '@/mocks/portfolio'
 import { PRODUCTS } from '@/mocks/products'
 import type { AllocationSnapshot, Goal, ProposalAction, ProposalLine } from '@/types/engagement'
-import { BUCKET_LABEL, BUCKET_ORDER, type AssetBucket, type PortfolioHolding } from '@/types/portfolio'
+import { BUCKET_ORDER, type AssetBucket, type PortfolioHolding } from '@/types/portfolio'
 import type { Product } from '@/types/product'
 import { goalProgress } from '../goalMath'
-import { holdingDetail } from '../holdingDetail'
+import { fundActions } from '../fundActions'
 
 /** Lump sums at or above this go into equity over months, through an STP */
 export const STP_FROM = 1000000
@@ -42,33 +42,17 @@ interface PlanInput {
 export function buildActions({ holdings, lines, lumpsum, sip, goals, firstName, now }: PlanInput): ProposalAction[] {
   const out: ProposalAction[] = []
   const live = lines.filter((l) => l.weight > 0)
-  const inPlan = new Set(live.map((l) => l.productId))
   const planEquity = live.filter((l) => productBucket(product(l.productId)) === 'equity').sort((a, b) => b.weight - a.weight)
   const planDebt = live.find((l) => productBucket(product(l.productId)) === 'debt')?.productId ?? PARKING_FUND
 
-  // 1. What they hold in funds today
-  for (const h of holdings.filter((x) => x.assetClass === 'mf' || x.assetClass === 'sif')) {
-    const p = product(h.productId)
-    const d = holdingDetail(h, now)
-    const gain = h.value - h.invested
-    const taxLine = d.taxEstimate > 0 ? `Selling now would mean about ${formatCompactINR(d.taxEstimate)} in tax` : 'Selling now would cost little or no tax'
-    if (h.productId && inPlan.has(h.productId)) {
-      const w = live.find((l) => l.productId === h.productId)!.weight
-      out.push({ id: nextId(), kind: 'hold', name: h.name, productId: h.productId, amount: h.value, note: `Already in the plan at ${w}%. The ${formatCompactINR(h.value)} they hold counts towards it, so there’s no need to sell and buy back.` })
-    } else if (p?.houseView === 'negative') {
-      const to = planEquity.find((l) => product(l.productId)?.category === p.category) ?? planEquity[0]
-      if (d.exit && d.exit.load > 0) {
-        out.push({ id: nextId(), kind: 'hold', name: h.name, productId: h.productId, amount: h.value, note: `Our research is negative on this fund, but ${formatCompactINR(d.exit.amount)} is still inside its exit load (${d.exit.text.toLowerCase()}). Hold for now and switch once it ends; no new money goes in.` })
-      } else if (to) {
-        out.push({ id: nextId(), kind: 'switch', name: h.name, productId: h.productId, toName: productName(to.productId), toProductId: to.productId, amount: h.value, note: `Our research is negative on this fund. Switch into ${productName(to.productId)}, which is in the plan. ${taxLine}${d.ltcg > 0 ? `; ${formatCompactINR(d.ltcg)} of the gain is long term` : ''}.` })
-      }
-    } else if (h.source !== 'billions' && h.plan === 'regular' && h.distributor) {
-      out.push({ id: nextId(), kind: 'hold', name: h.name, productId: h.productId, amount: h.value, note: `Regular plan with ${h.distributor.name}. Moving it to Billions’ ARN keeps the fund and its gains, with no tax and no exit load. It counts towards ${BUCKET_LABEL[h.bucket].toLowerCase()} in the plan.` })
-    } else if (gain < 0 && h.xirr !== undefined && h.xirr < 0 && d.taxEstimate === 0) {
-      out.push({ id: nextId(), kind: 'sell', name: h.name, productId: h.productId, amount: h.value, note: `Down ${formatCompactINR(Math.abs(gain))} and outside the plan. Selling books the loss, which can be set off against gains this year, and the money goes into the plan.` })
-    } else {
-      out.push({ id: nextId(), kind: 'hold', name: h.name, productId: h.productId, amount: h.value, note: `Outside the model but a sound fund. Keep it and count it towards ${BUCKET_LABEL[h.bucket].toLowerCase()}; new money goes into the plan’s funds. ${taxLine}.` })
-    }
+  // 1. What they hold in funds today: the same rules as the Analysis tab
+  const planIds = [...live].sort((x, y) => y.weight - x.weight).map((l) => l.productId)
+  for (const fa of fundActions(holdings, now, planIds)) {
+    const h = fa.holding
+    if (fa.kind === 'switch' && fa.to)
+      out.push({ id: nextId(), kind: 'switch', name: h.name, productId: h.productId, toName: fa.to.name, toProductId: fa.to.id, amount: h.value, note: fa.reason })
+    else if (fa.kind === 'redeem') out.push({ id: nextId(), kind: 'sell', name: h.name, productId: h.productId, amount: h.value, note: fa.reason })
+    else out.push({ id: nextId(), kind: 'hold', name: h.name, productId: h.productId, amount: h.value, note: fa.reason })
   }
 
   // 2. New money now
@@ -175,3 +159,14 @@ export function afterActions(holdings: PortfolioHolding[], actions: ProposalActi
 }
 
 export const capLabel = (k: string) => CAP_LABEL[k as CapBucket] ?? k
+
+/** Order actions are shown in: what changes first, then new money, then what stays */
+export const ACTION_ORDER: ProposalAction['kind'][] = ['switch', 'sell', 'buy', 'stp', 'sip', 'swp', 'hold']
+
+/** Actions clubbed under one heading per kind, with the total */
+export function groupActions(actions: ProposalAction[]) {
+  return ACTION_ORDER.map((kind) => {
+    const items = actions.filter((a) => a.kind === kind)
+    return { kind, items, total: items.reduce((s, a) => s + a.amount, 0) }
+  }).filter((g) => g.items.length)
+}
