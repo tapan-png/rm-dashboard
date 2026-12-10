@@ -36,6 +36,13 @@ export const ROLES: Record<UserRole, RoleInfo> = {
     admin: false,
     summary: 'Works their own book, usually the largest clients. Model portfolio proposals up to ₹5 Cr go straight to the client.',
   },
+  ic: {
+    label: 'Investment Committee',
+    designation: 'Investment Committee member',
+    proposalLimit: 0,
+    admin: false,
+    summary: 'Reviews and approves model portfolios, tactical tilts, rebalance events and tailored client proposals that go beyond the model or an RM’s limit.',
+  },
   admin: {
     label: 'Admin',
     designation: 'Senior Relationship Manager · Admin',
@@ -45,6 +52,9 @@ export const ROLES: Record<UserRole, RoleInfo> = {
   },
 }
 
-export const ROLE_ORDER: UserRole[] = ['associate-rm', 'rm', 'senior-rm', 'admin']
+export const ROLE_ORDER: UserRole[] = ['associate-rm', 'rm', 'senior-rm', 'ic', 'admin']
 
 export const isAdmin = (role: UserRole) => ROLES[role].admin
+
+/** Can see a page restricted to these roles; admins see everything */
+export const canSee = (role: UserRole, allowed?: UserRole[]) => !allowed || isAdmin(role) || allowed.includes(role)

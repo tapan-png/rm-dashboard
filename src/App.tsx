@@ -3,7 +3,8 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
-import { isAdmin } from '@/lib/roles'
+import { canSee, isAdmin } from '@/lib/roles'
+import type { UserRole } from '@/types/user'
 import { flattenNav } from '@/lib/navigation'
 import { CalculatorsPage } from '@/pages/CalculatorsPage'
 import { CalendarPage } from '@/pages/CalendarPage'
@@ -23,6 +24,9 @@ const ClientsPage = lazy(() => import('@/pages/ClientsPage').then((m) => ({ defa
 const LeadsPage = lazy(() => import('@/pages/LeadsPage').then((m) => ({ default: m.LeadsPage })))
 const AllCustomersPage = lazy(() => import('@/pages/AllCustomersPage').then((m) => ({ default: m.AllCustomersPage })))
 const Client360Page = lazy(() => import('@/pages/Client360Page').then((m) => ({ default: m.Client360Page })))
+const HomePage = lazy(() => import('@/pages/HomePage').then((m) => ({ default: m.HomePage })))
+const LeaderboardPage = lazy(() => import('@/pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })))
+const InvestmentCommitteePage = lazy(() => import('@/pages/InvestmentCommitteePage').then((m) => ({ default: m.InvestmentCommitteePage })))
 const MfPortfolioPage = lazy(() => import('@/pages/MfPortfolioPage').then((m) => ({ default: m.MfPortfolioPage })))
 const SipsPage = lazy(() => import('@/pages/SipsPage').then((m) => ({ default: m.SipsPage })))
 
@@ -54,6 +58,21 @@ const BUILT_PAGES: Record<string, ReactNode> = {
   'orders-bulk': (
     <Suspense fallback={<PageSkeleton />}>
       <BulkOrdersPage />
+    </Suspense>
+  ),
+  'home': (
+    <Suspense fallback={<PageSkeleton />}>
+      <HomePage />
+    </Suspense>
+  ),
+  'leaderboard': (
+    <Suspense fallback={<PageSkeleton />}>
+      <LeaderboardPage />
+    </Suspense>
+  ),
+  'investment-committee': (
+    <Suspense fallback={<PageSkeleton />}>
+      <InvestmentCommitteePage />
     </Suspense>
   ),
   'mf-portfolio': (
@@ -92,7 +111,13 @@ function routeElement(node: NavNode): ReactNode {
   // Modules and groups without their own page open their first page.
   if (node.children && !node.overview) return <Navigate to={node.children[0].path} replace />
   const page = BUILT_PAGES[node.id] ?? <PlaceholderPage node={node} />
-  return node.adminOnly ? <AdminOnly>{page}</AdminOnly> : page
+  if (node.adminOnly) return <AdminOnly>{page}</AdminOnly>
+  return node.roles ? <RolesOnly roles={node.roles}>{page}</RolesOnly> : page
+}
+
+function RolesOnly({ roles, children }: { roles: UserRole[]; children: ReactNode }) {
+  const { profile } = useAuth()
+  return canSee(profile.role, roles) ? children : <NotFoundPage />
 }
 
 function AdminOnly({ children }: { children: ReactNode }) {

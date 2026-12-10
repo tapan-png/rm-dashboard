@@ -3,6 +3,7 @@ import {
   BriefcaseBusiness,
   Calculator,
   CalendarDays,
+  Landmark,
   LayoutDashboard,
   Mail,
   ReceiptText,
@@ -334,8 +335,16 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: 'admin',
-    label: 'Admin',
+    label: 'Governance',
     items: [
+      {
+        id: 'investment-committee',
+        title: 'Investment Committee',
+        path: '/investment-committee',
+        icon: Landmark,
+        roles: ['ic'],
+        description: 'Everything waiting for the Investment Committee: model portfolios, tactical tilts, rebalance events and tailored client proposals.',
+      },
       {
         id: 'user-management',
         title: 'User Management',

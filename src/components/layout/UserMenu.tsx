@@ -72,7 +72,7 @@ export function UserMenu() {
                     const p = switchRole(v as UserRole)
                     toast.success(`Now viewing as ${ROLES[p.role].label}.`)
                     // Admin-only pages aren't open to the other roles
-                    if (!ROLES[p.role].admin && /\/(customers\/all|user-management)/.test(location.hash)) navigate('/')
+                    if ((!ROLES[p.role].admin && /\/(customers\/all|user-management)/.test(location.hash)) || (p.role !== 'ic' && !ROLES[p.role].admin && /\/investment-committee/.test(location.hash))) navigate('/')
                   }}
                 >
                   {ROLE_ORDER.map((r) => (

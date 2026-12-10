@@ -112,7 +112,10 @@ export const MASTER_MODELS: MasterModel[] = [
       row('Liquid', 20, [[1, 20]], [10, 30], 40),
       row('Gold FoF', 5, [[1, 5]], [0, 10], 12),
     ],
-    overlays: [],
+    overlays: [
+      // Waiting for the Investment Committee
+      { id: 'ov-4', thesis: 'Rates look to have peaked after the RBI’s December pause; lock in today’s yields by moving 5 pp from liquid into high-quality debt for 6 months.', deltas: { Liquid: -5, 'High-quality debt': 5 }, startsOn: '2026-12-15', expiresOn: '2027-06-15', status: 'proposed' },
+    ],
     reviewOn: '2027-05-31',
     versions: [
       { version: 'v1.0', at: '2026-06-20', by: 'IC', note: 'Approved at launch' },
@@ -441,6 +444,40 @@ export const REBALANCE_EVENTS: RebalanceEvent[] = [
     createdBy: 'Vikram Shenoy',
     createdAt: d(2),
     preview: { affected: 214, actionable: 188, aum: 71000000, turnover: 66000000, estTax: 2100000, estExitLoad: 310000, blocked: 9 },
+  },
+  // Waiting for the Investment Committee
+  {
+    id: 'ev-2613',
+    ref: 'RB-26-13',
+    type: 'strategic',
+    title: 'Strategic review: gold 10% → 12% in Balanced and Growth',
+    reason: 'Annual strategic review: central-bank buying and a softer rupee outlook make a slightly larger gold hedge worth it; funded from high-quality debt. Fresh money and SIPs first, no sales.',
+    modelIds: ['am-4', 'am-5'],
+    deltas: { 'Gold FoF': 2, 'High-quality debt': -2 },
+    implementation: 'contribution-first',
+    priority: 'P2',
+    reviewBy: d(-12),
+    status: 'ic-review',
+    source: 'manager',
+    createdBy: 'Vikram Shenoy',
+    createdAt: d(4),
+    preview: { affected: 4378, actionable: 1970, aum: 314600000, turnover: 0, estTax: 0, estExitLoad: 0, blocked: 131 },
+  },
+  {
+    id: 'ev-2614',
+    ref: 'RB-26-14',
+    type: 'drift',
+    title: 'Weekly drift sweep: debt underweight in Conservative portfolios',
+    reason: 'Two weekly observations below the soft band on high-quality debt after the equity rally; SIPs alone can’t close the gap within 90 days.',
+    modelIds: ['am-2', 'am-3'],
+    implementation: 'staged-sale',
+    priority: 'P1',
+    reviewBy: d(-5),
+    status: 'ic-review',
+    source: 'system',
+    createdBy: 'Engine',
+    createdAt: d(1),
+    preview: { affected: 535, actionable: 455, aum: 135200000, turnover: 81100000, estTax: 2030000, estExitLoad: 160000, blocked: 16 },
   },
 ]
 

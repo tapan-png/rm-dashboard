@@ -232,6 +232,47 @@ export const MOCK_PROPOSALS: Proposal[] = [
   proposal('c-011', 'am-5', 'sent', 2, { 'mf-tejas-midcap': [20], 'mf-kestrel-bluechip': [12] }, 10000000, 500000, 'Arjun, your model plan with a little more in mid caps, since you have 10+ years.', ['More in mid caps'], 1046),
   proposal('c-022', 'am-4', 'declined', 34, { 'mf-meru-global': [0, 'Prefers to keep money in India'], 'mf-northbridge-flexi': [20] }, 1500000, 75000, 'Pooja, a mix without the international fund, as you asked.', ['No international fund', 'More in flexi cap'], 1009),
   proposal('c-025', 'am-5', 'expired', 40, {}, 2000000, 100000, 'Rahul, here’s the model plan for your long-term money.', [], 1004),
+  // Waiting for the Investment Committee (Investment Committee page)
+  withIc(
+    proposal('o-101', 'am-6', 'ic-review', 6, { 'sif-kestrel-equity-ls': [10, 'A long-short SIF to soften falls; accredited, well above ₹10 L'], 'mf-northbridge-flexi': [20, 'Funds the SIF'], 'mf-kestrel-bluechip': [7, 'Funds the SIF'] }, 25000000, 500000, 'Pranav, the aggressive plan you asked for after our call, with a long-short SIF so the falls hurt less.', ['Aggressive Growth instead of Growth', 'Adds a long-short SIF', 'Less in flexi and large caps'], 1051),
+    ['Uses Aggressive Growth instead of Growth for their risk profile, which is riskier', '2 funds’ weights changed', 'Adds a fund from outside the model', '₹3.1 Cr (lump sum plus a year of SIP) is above the ₹1 Cr an RM can send on their own'],
+  ),
+  withIc(
+    proposal('c-005', 'am-5', 'ic-review', 3, { 'mf-tejas-midcap': [20, 'Long horizon; adds to mid caps after the correction'], 'mf-aster-smallcap': [12], 'mf-sahyadri-corpbond': [8, 'Already holds ₹3.4 Cr in bonds and FDs outside Billions'] }, 15000000, 300000, 'Kabir, your Growth plan leaning a little more to mid and small caps, since your bonds and FDs outside Billions already cover the debt side.', ['More in mid and small caps', 'Less in debt funds'], 1053),
+    ['3 funds’ weights changed', '1 action added outside the model’s plan'],
+    {
+      actions: [
+        { id: 'a1', kind: 'switch', name: 'Coromandel Flexi Cap Fund', productId: 'mf-coromandel-flexi', toName: name('mf-northbridge-flexi'), toProductId: 'mf-northbridge-flexi', amount: 4200000, note: 'Coromandel is hold only after research cut its score; Northbridge is the model’s flexi cap pick. Units are over a year old, so no exit load.' },
+        { id: 'a2', kind: 'buy', name: name('mf-tejas-midcap'), productId: 'mf-tejas-midcap', amount: 4500000, note: 'Brings mid caps to the plan’s 20%.' },
+        { id: 'a3', kind: 'buy', name: name('mf-aster-smallcap'), productId: 'mf-aster-smallcap', amount: 3000000, note: 'Small caps to 12%, inside the model’s tactical range.' },
+        { id: 'a4', kind: 'buy', name: name('mf-kestrel-bluechip'), productId: 'mf-kestrel-bluechip', amount: 2500000, note: 'Tops up the large-cap core.' },
+        { id: 'a5', kind: 'buy', name: name('mf-sahyadri-corpbond'), productId: 'mf-sahyadri-corpbond', amount: 2500000, note: 'A smaller debt fund position, since bonds outside Billions already cover most of it.' },
+        { id: 'a6', kind: 'buy', name: name('mf-banyan-gold'), productId: 'mf-banyan-gold', amount: 1500000, note: 'Gold to the model’s 10%.' },
+        { id: 'a7', kind: 'buy', name: name('mf-meru-global'), productId: 'mf-meru-global', amount: 1000000, note: 'A small international sleeve, as in the model.' },
+        { id: 'a8', kind: 'sip', name: name('mf-northbridge-flexi'), productId: 'mf-northbridge-flexi', amount: 100000, note: 'Monthly into the flexi cap core.' },
+        { id: 'a9', kind: 'sip', name: name('mf-tejas-midcap'), productId: 'mf-tejas-midcap', amount: 100000, note: 'Monthly into mid caps.' },
+        { id: 'a10', kind: 'sip', name: name('mf-aster-smallcap'), productId: 'mf-aster-smallcap', amount: 50000, note: 'Monthly into small caps.' },
+        { id: 'a11', kind: 'sip', name: name('mf-kestrel-bluechip'), productId: 'mf-kestrel-bluechip', amount: 50000, note: 'Monthly into large caps.' },
+        { id: 'a12', kind: 'stp', name: name('mf-meru-liquid'), productId: 'mf-meru-liquid', toName: name('mf-tejas-midcap'), toProductId: 'mf-tejas-midcap', amount: 500000, months: 12, note: 'Moves the ₹60 L parked in liquid into mid caps over a year.', manual: true },
+        { id: 'a13', kind: 'hold', name: 'Bonds and FDs outside Billions', amount: 34000000, note: 'Stay as they are; they cover the debt side of the plan.' },
+      ],
+      before: { buckets: { equity: 58, debt: 22, alternatives: 6, gold: 4, cash: 10 }, caps: { large: 52, mid: 24, small: 12, us: 12 }, total: 312000000 },
+      after: { buckets: { equity: 63.5, debt: 21, alternatives: 6, gold: 5.5, cash: 4 }, caps: { large: 48, mid: 27, small: 14, us: 11 }, total: 312000000 },
+    },
+  ),
+  withIc(
+    proposal('o-104', 'am-4', 'ic-review', 2, { 'mf-meru-global': [0, 'Already holds US stocks through LRS'], 'mf-northbridge-flexi': [20, 'Takes the international weight'] }, 8000000, 200000, 'Ankita, the Balanced plan without the international fund, since your US shares already give you that exposure.', ['No international fund', 'More in flexi cap'], 1054),
+    ['1 fund’s weight changed', 'Skips a fund in the model', '₹1.04 Cr (lump sum plus a year of SIP) is above the ₹1 Cr an RM can send on their own'],
+  ),
+  withIc(
+    proposal('o-105', 'am-5', 'ic-review', 0, { 'mf-banyan-largecap': [0, 'One large-cap fund is simpler to track'], 'mf-kestrel-bluechip': [25] }, 4000000, 100000, 'Rakesh, your Growth plan with a single large-cap fund, as you asked for fewer funds.', ['One large-cap fund instead of two'], 1055),
+    ['1 fund’s weight changed', 'Skips a fund in the model'],
+  ),
 ]
+
+/** A seeded proposal waiting for the Investment Committee: not sent, no expiry yet */
+function withIc(p: Proposal, icReasons: string[], extra: Partial<Proposal> = {}): Proposal {
+  return { ...p, sentAt: undefined, expiresAt: undefined, updatedAt: p.createdAt, icReasons, ...extra }
+}
 
 export const productName = name

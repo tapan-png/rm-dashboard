@@ -1,3 +1,4 @@
+import type { UserRole } from '@/types/user'
 import type { LucideIcon } from 'lucide-react'
 
 /**
@@ -24,6 +25,8 @@ export interface NavNode {
   overview?: boolean
   /** Only visible to users with the admin role */
   adminOnly?: boolean
+  /** Only visible to these roles (and admins) */
+  roles?: UserRole[]
 }
 
 export interface NavSection {
