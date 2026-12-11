@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { HOUSEHOLD_LIST } from '@/api/customers'
+import { Pencil, Plus } from 'lucide-react'
+import { allHouseholds, householdOfClient, type Household } from '@/api/households'
 import { KpiCard } from '@/components/shared/KpiCard'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,6 +10,7 @@ import { formatCompactINR, formatPct } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { RELATION_LABEL } from '@/types/client'
 import { CustomerAvatar, StageBadge } from './CustomerBits'
+import { HouseholdDialog } from './HouseholdDialog'
 import { FAMILY, FAMILY_ORDER, summarize, type ProductFamily } from './insights'
 import { useCustomers } from './useCustomers'
 
@@ -18,12 +20,13 @@ const familySegment = (total: number) => (total >= 25e7 ? 'UHNI' : total >= 2e7 
 export function HouseholdsList() {
   const now = useNow()
   const { customers, error, reload } = useCustomers()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const focus = params.get('h')
+  const [dialog, setDialog] = useState<{ household?: Household } | null>(null)
 
   const families = useMemo(() => {
     if (!customers) return []
-    return HOUSEHOLD_LIST.map((h) => {
+    return allHouseholds().map((h) => {
       const members = h.members
         .map(([id, relation]) => {
           const c = customers.find((x) => x.id === id)
@@ -37,7 +40,7 @@ export function HouseholdsList() {
     }).sort((a, b) => b.billions - a.billions)
   }, [customers, now])
 
-  const solo = customers ? customers.filter((c) => c.stage !== 'lead' && !c.householdId).length : 0
+  const solo = customers ? customers.filter((c) => c.stage !== 'lead' && !householdOfClient(c.id)).length : 0
 
   if (error)
     return (
@@ -51,6 +54,12 @@ export function HouseholdsList() {
 
   return (
     <div className="space-y-5">
+      <div className="flex justify-end">
+        <Button size="sm" onClick={() => setDialog({})}>
+          <Plus />
+          New household
+        </Button>
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <KpiCard label="Families" value={String(families.length)} sub={`${families.reduce((s, f) => s + f.members.length, 0)} members`} loading={!customers} />
         <KpiCard label="With Billions" value={formatCompactINR(families.reduce((s, f) => s + f.billions, 0))} sub="Across all families" loading={!customers} />
@@ -64,16 +73,23 @@ export function HouseholdsList() {
           ))}
         </div>
       ) : families.length === 0 ? (
-        <p className="rounded-lg border p-10 text-center text-sm text-muted-foreground">No families grouped yet. Clients group their family in the app under Family portfolio.</p>
+        <p className="rounded-lg border p-10 text-center text-sm text-muted-foreground">No families grouped yet. Clients group their family in the app under Family portfolio, or create one with New household.</p>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-2">
           {families.map(({ h, members, billions, netWorth, families: fams }) => (
             <section key={h.id} id={h.id} className={cn('rounded-xl border bg-card p-4', focus === h.id && 'ring-2 ring-brand-600')}>
               <header className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-medium">{h.name}</h2>
+                  <h2 className="flex items-center gap-1 text-base font-medium">
+                    {h.name}
+                    {h.createdByRm && (
+                      <Button size="icon-sm" variant="ghost" className="text-muted-foreground" onClick={() => setDialog({ household: h })} aria-label={`Edit ${h.name}`}>
+                        <Pencil />
+                      </Button>
+                    )}
+                  </h2>
                   <p className="text-xs text-muted-foreground">
-                    {members.length} members · {familySegment(netWorth)} as a family
+                    {members.length} members · {familySegment(netWorth)} as a family{h.createdByRm ? ' · grouped by you' : ''}
                   </p>
                 </div>
                 <div className="text-right">
@@ -113,6 +129,21 @@ export function HouseholdsList() {
             </section>
           ))}
         </div>
+      )}
+
+      {dialog && (
+        <HouseholdDialog
+          household={dialog.household}
+          onClose={() => setDialog(null)}
+          onSaved={(h) => {
+            setDialog(null)
+            if (h) setParams((p) => {
+              const next = new URLSearchParams(p)
+              next.set('h', h.id)
+              return next
+            }, { replace: true })
+          }}
+        />
       )}
     </div>
   )

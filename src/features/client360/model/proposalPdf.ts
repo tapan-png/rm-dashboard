@@ -40,8 +40,8 @@ export function proposalPdf(f: ProposalPdfInput): Blob {
   y += 26
   pdf.text(L, y, `Model portfolio plan for ${f.clientName}`, { size: 15, bold: true })
   y += 16
-  pdf.text(L, y, `${f.modelName} · ${formatCompactINR(f.lumpsum)} now · ${formatCompactINR(f.sip)} a month · ${format(new Date(), 'd MMM yyyy')}`, { size: 9 })
-  y += 20
+  // Goal plans name every goal's model, so the line can wrap
+  y = pdf.para(L, y, `${f.modelName} · ${formatCompactINR(f.lumpsum)} now · ${formatCompactINR(f.sip)} a month · ${format(new Date(), 'd MMM yyyy')}`, R - L, { size: 9 }) + 8
   if (f.note) y = pdf.para(L, y, f.note, R - L, { size: 9.5, italic: true }) + 6
 
   // Allocation and market caps: a donut for today and one for the plan, with a legend of paired bars

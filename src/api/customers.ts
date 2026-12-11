@@ -5,18 +5,20 @@
  */
 import { addDays, format } from 'date-fns'
 import { allCustomers, change, customerById, KEYS, ME, myCustomers, read, write } from '@/api/customerStore'
+import { householdOfClient } from '@/api/households'
 import { FAMILY_OFFICES, HOUSEHOLDS } from '@/mocks/clients'
 import { CALL_REQUESTS, INCOMPLETE_FLOWS } from '@/mocks/appFlows'
 import { ACTIVITY, GOALS, LEGACY_MODELS, MOCK_PROPOSALS, MODEL_FOR_RISK } from '@/mocks/engagement'
 import { allModels as allocateModels, universe as allocateUniverse } from '@/api/allocate'
 import { toClientModel } from '@/lib/allocateEngine'
+import { blendForGoals, describeBlend, type GoalBlend } from '@/lib/goalBlend'
 import { PROFILE as ALLOCATE_RETURN } from '@/mocks/allocate'
 import type { MasterModel } from '@/types/allocate'
 import { aumHistory, HOLDINGS, LINKED_ACCOUNTS } from '@/mocks/portfolio'
 import type { Client, LeadInfo, LeadSource } from '@/types/client'
 
 export { allCustomers, customerById, myCustomers, subscribeCustomers } from '@/api/customerStore'
-import type { AppActivity, Goal, ModelPortfolio, Proposal, ProposalLine } from '@/types/engagement'
+import type { AppActivity, Goal, ModelPortfolio, Proposal, ProposalBlend, ProposalLine } from '@/types/engagement'
 import { PROPOSAL_DAYS } from '@/types/engagement'
 import type { AumPoint, LinkedAccount, PortfolioHolding } from '@/types/portfolio'
 import type { ClientProfile, Nominee, PendingChange, RiskRecord } from '@/types/profile'
@@ -73,7 +75,8 @@ export async function getCustomer(id: string): Promise<Client | undefined> {
   return customerById(id)
 }
 
-export const householdOf = (c: Client) => HOUSEHOLDS.find((h) => h.id === c.householdId)
+/** The client's household, including ones the RM created (see households.ts) */
+export const householdOf = (c: Client) => householdOfClient(c.id)
 export const HOUSEHOLD_LIST = HOUSEHOLDS
 export const FAMILY_OFFICE_LIST = FAMILY_OFFICES
 export const familyOfficeOf = (c: Client) => FAMILY_OFFICES.find((f) => f.members.includes(c.id))
@@ -287,6 +290,29 @@ export function defaultModelFor(c: Client): ModelPortfolio {
   return pick ?? modelById(MODEL_FOR_RISK[c.riskProfile])!
 }
 
+/**
+ * The plan for a client's chosen goals: each goal gets the highest model its
+ * horizon and the client's risk level allow, and the goal models are blended
+ * by goal priority. No goals means the risk-profile model.
+ */
+export function goalBlendFor(c: Client, goals: Goal[], now: Date = new Date()): GoalBlend {
+  return blendForGoals({
+    riskLevel: profileOf(c).risk.level,
+    goals,
+    models: allocateModels().filter((m) => m.status === 'published'),
+    universe: allocateUniverse(),
+    now,
+    fallbackModelId: defaultModelFor(c).id,
+  })
+}
+
+/** "Retirement 40% Growth, Buy a home 33% Conservative", or '' when not built from goals */
+export function blendText(clientId: string, blend?: ProposalBlend[]): string {
+  if (!blend?.length) return ''
+  const goals = goalsOf(clientId)
+  return describeBlend(blend, (id) => goals.find((g) => g.id === id)?.name ?? 'Goal', (id) => modelById(id)?.name ?? id)
+}
+
 function allProposals(): Proposal[] {
   const now = new Date().toISOString()
   const patches = read<Record<string, Partial<Proposal>>>(KEYS.proposals + '-changes', {})
@@ -309,6 +335,9 @@ export interface NewProposal {
   clientId: string
   modelId: string
   goalId?: string
+  /** Goals the plan is built for, and how each goal's model is weighted */
+  goalIds?: string[]
+  blend?: ProposalBlend[]
   lines: ProposalLine[]
   lumpsum: number
   sip: number

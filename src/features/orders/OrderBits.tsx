@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { productById } from '@/api/orders'
 import { Badge } from '@/components/ui/badge'
+import { formatINR } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { PRODUCT_TYPE_LABEL } from '@/types/product'
 import { statusLabel, type Order } from '@/types/order'
@@ -32,5 +33,18 @@ export function OrderProduct({ order, compact }: { order: Pick<Order, 'productId
       </span>
       <span className="text-xs text-muted-foreground">{PRODUCT_TYPE_LABEL[from.type].short}</span>
     </span>
+  )
+}
+
+const MONTHLY_TYPES: Order['type'][] = ['sip', 'stp', 'swp']
+
+/** "₹25,000 a month × 12" for orders with a set number of runs, "₹25,000/mo" for open-ended ones. */
+export function OrderAmount({ order }: { order: Pick<Order, 'type' | 'amount' | 'instalments'> }) {
+  const monthly = MONTHLY_TYPES.includes(order.type)
+  return (
+    <>
+      {formatINR(order.amount)}
+      {monthly && <span className="font-normal text-muted-foreground">{order.instalments ? ` a month × ${order.instalments}` : '/mo'}</span>}
+    </>
   )
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { addYears, format, isBefore, parseISO } from 'date-fns'
+import { addYears, format, getDaysInMonth, isBefore, parseISO } from 'date-fns'
 import { Bell, Clock, FlaskConical, Loader2, Lock, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -16,12 +16,13 @@ import {
   updateProfile,
 } from '@/api/customers'
 import { customerById } from '@/api/customerStore'
+import { anniversaryText } from '@/api/reminders'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { formatMobile } from '@/lib/format'
+import { formatMobile, ordinal } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { SIPS } from '@/mocks/sips'
 import { ASSIGNED_BY_LABEL, RELATION_LABEL, type Client } from '@/types/client'
@@ -93,7 +94,13 @@ export function ProfileTab({ client: c, now }: ClientCtx) {
           ))}
           <div className="flex items-center gap-3 py-2">
             <dt className="w-36 shrink-0 text-muted-foreground">Wedding anniversary</dt>
-            <dd className="min-w-0 flex-1">{p.anniversary ? `${Number(p.anniversary.slice(3))} ${MONTHS[Number(p.anniversary.slice(0, 2)) - 1]}` : <span className="text-muted-foreground">Not added</span>}</dd>
+            <dd className="min-w-0 flex-1">
+              {p.anniversary ? (
+                <AnniversaryValue client={c} mmdd={p.anniversary} year={p.anniversaryYear} now={now} />
+              ) : (
+                <span className="text-muted-foreground">Not added</span>
+              )}
+            </dd>
             <Button size="sm" variant="ghost" onClick={() => setEditing({ key: 'anniversary', label: 'Wedding anniversary', value: p.anniversary ?? '', mode: 'now', input: 'anniversary', note: 'Only you see this. It shows on your calendar every year.' })}>
               {p.anniversary ? <Pencil /> : <Plus />}
               {p.anniversary ? 'Edit' : 'Add'}
@@ -355,10 +362,24 @@ function EditField({ client, profile, f, onClose }: { client: Client; profile: C
   const [value, setValue] = useState(initial)
   const [month, setMonth] = useState(f.input === 'anniversary' && initial ? initial.slice(0, 2) : '')
   const [day, setDay] = useState(f.input === 'anniversary' && initial ? String(Number(initial.slice(3))) : '')
+  const [year, setYear] = useState(f.input === 'anniversary' && profile.anniversaryYear ? String(profile.anniversaryYear) : '')
   const [saving, setSaving] = useState(false)
 
+  const [today] = useState(() => new Date())
+  const thisYear = today.getFullYear()
+  const yearError =
+    f.input !== 'anniversary' || !year
+      ? ''
+      : !/^\d{4}$/.test(year) || Number(year) < 1950 || Number(year) > thisYear
+        ? `A year from 1950 to ${thisYear}, or leave it blank.`
+        : month && day && `${year}-${month}-${day.padStart(2, '0')}` > format(today, 'yyyy-MM-dd')
+          ? 'That date hasn’t come yet this year.'
+          : ''
+  // 29 Feb only in a leap year (or when the year isn't known)
+  const dayError = f.input === 'anniversary' && month && day && Number(day) > getDaysInMonth(new Date(year && !yearError ? Number(year) : 2024, Number(month) - 1)) ? `${MONTHS[Number(month) - 1]} doesn’t have a ${day}th${year ? ` in ${year}` : ''}.` : ''
+
   const invalid =
-    f.input === 'mobile' ? !/^[6-9]\d{9}$/.test(value) : f.input === 'email' ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) : f.input === 'anniversary' ? !month || !day : !value.trim() || value === initial
+    f.input === 'mobile' ? !/^[6-9]\d{9}$/.test(value) : f.input === 'email' ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) : f.input === 'anniversary' ? !month || !day || !!yearError || !!dayError : !value.trim() || value === initial
   const display = f.input === 'mobile' ? formatMobile(value) : f.input === 'date' && value ? format(parseISO(value), 'd MMM yyyy') : value
 
   const submit = async (e: FormEvent) => {
@@ -367,8 +388,10 @@ function EditField({ client, profile, f, onClose }: { client: Client; profile: C
     setSaving(true)
     try {
       if (f.input === 'anniversary') {
-        await updateProfile(client.id, { anniversary: `${month}-${day.padStart(2, '0')}` })
-        toast.success('Anniversary saved. It shows on your calendar.')
+        const married = year ? Number(year) : undefined
+        await updateProfile(client.id, { anniversary: `${month}-${day.padStart(2, '0')}`, anniversaryYear: married })
+        const next = married ? anniversaryText(client.name, nextAnniversaryYear(`${month}-${day.padStart(2, '0')}`, today), married) : undefined
+        toast.success(next?.years ? `Anniversary saved. Their ${ordinal(next.years)} is on your calendar.` : 'Anniversary saved. It shows on your calendar.')
       } else if (f.mode === 'now') {
         await updateProfile(client.id, f.key === 'address' ? { address: { ...profile.address, line1: value } } : { [f.key]: value })
         toast.success(`${f.label} updated.`)
@@ -432,6 +455,25 @@ function EditField({ client, profile, f, onClose }: { client: Client; profile: C
                   ))}
                 </SelectContent>
               </Select>
+              <div className="col-span-2 space-y-1.5">
+                <Label htmlFor="anniv-year">
+                  Year they married <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Input
+                  id="anniv-year"
+                  inputMode="numeric"
+                  placeholder="e.g. 1998"
+                  value={year}
+                  onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  aria-invalid={!!yearError && year.length === 4}
+                  className="w-32 tabular-nums"
+                />
+                {(yearError && year.length === 4) || dayError ? (
+                  <p className="text-xs text-destructive">{dayError || yearError}</p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">With the year, your calendar says which anniversary it is and flags the big ones (25th, 50th).</p>
+                )}
+              </div>
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -454,7 +496,7 @@ function EditField({ client, profile, f, onClose }: { client: Client; profile: C
                 variant="ghost"
                 className="text-destructive"
                 onClick={async () => {
-                  await updateProfile(client.id, { anniversary: '' })
+                  await updateProfile(client.id, { anniversary: '', anniversaryYear: undefined })
                   toast.success('Anniversary removed.')
                   onClose()
                 }}
@@ -592,5 +634,28 @@ function NudgeButton({ client, kind, label }: { client: Client; kind: 'finish-ky
       {busy ? <Loader2 className="animate-spin" /> : <Bell />}
       {label}
     </Button>
+  )
+}
+
+/** The year of the next time this MM-DD comes round (today counts) */
+function nextAnniversaryYear(mmdd: string, now: Date) {
+  const y = now.getFullYear()
+  return `${y}-${mmdd}` >= format(now, 'yyyy-MM-dd') ? y : y + 1
+}
+
+/** "12 February · married 1998", with the coming anniversary when the year is known */
+function AnniversaryValue({ client, mmdd, year, now }: { client: Client; mmdd: string; year?: number; now: Date }) {
+  const date = `${Number(mmdd.slice(3))} ${MONTHS[Number(mmdd.slice(0, 2)) - 1]}`
+  if (!year) return <>{date}</>
+  const next = anniversaryText(client.name, nextAnniversaryYear(mmdd, now), year)
+  return (
+    <>
+      {date} · married {year}
+      {next.years ? (
+        <span className={cn('block text-xs', next.milestone ? 'font-medium text-brand-800' : 'text-muted-foreground')}>
+          {ordinal(next.years)} anniversary next{next.milestone ? ': a milestone' : ''}
+        </span>
+      ) : null}
+    </>
   )
 }

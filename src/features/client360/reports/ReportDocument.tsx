@@ -58,7 +58,7 @@ export const SECTION_LABEL: Record<string, string> = {
 
 /** Holdings the report covers: chosen asset classes, with or without external assets */
 export function reportHoldings(r: Pick<PortfolioReport, 'clientId' | 'classes' | 'includeExternal' | 'type'>, client: Client) {
-  const ids = r.type === 'family-review' && client.householdId ? (householdOf(client)?.members.map(([id]) => id) ?? [client.id]) : [client.id]
+  const ids = (r.type === 'family-review' && householdOf(client)?.members.map(([id]) => id)) || [client.id]
   return HOLDINGS.filter((h) => ids.includes(h.clientId) && r.classes.includes(h.assetClass) && (r.includeExternal || h.source === 'billions'))
 }
 

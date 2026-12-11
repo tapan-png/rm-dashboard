@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { addYears, format, isBefore, parseISO } from 'date-fns'
 import { Check, Download, FlaskConical, Loader2, Mail, Pencil, Plus, Send, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { defaultModelFor, goalsOf, planOf, profileOf, proposalsOf, savePlan, type ArnStatus } from '@/api/customers'
+import { defaultModelFor, goalBlendFor, goalsOf, planOf, profileOf, proposalsOf, savePlan, type ArnStatus } from '@/api/customers'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -291,11 +291,21 @@ function Field({ label, value, onChange, step }: { label: string; value: number;
 function ProposalStep({ ctx, lumpsum, sip, goal, ready, onChange }: { ctx: ClientCtx; lumpsum?: number; sip?: number; goal?: Goal; ready: boolean; onChange: () => void }) {
   const [tailoring, setTailoring] = useState(false)
   const model = defaultModelFor(ctx.client)
+  const blend = goalBlendFor(ctx.client, goalsOf(ctx.client.id))
   const latest = proposalsOf(ctx.client.id)[0]
   return (
     <div className="space-y-3">
       <p className="text-sm">
-        Starts from <b className="font-medium">{model.name}</b> for their risk profile: {model.funds.map((f) => `${productName(f.productId)} ${f.weight}%`).join(', ')}. Build the plan, then generate the proposal with every action. Any change from the model goes to the Investment Committee before it can be downloaded or sent.
+        {blend.goals.length ? (
+          <>
+            Starts from their goals: {blend.goals.map((b) => `${b.goal.name} ${Math.round(b.weight * 100)}% ${b.model.name}`).join(', ')}, together {blend.mix.equity}% equity, {blend.mix.debt}% debt and {blend.mix.gold}% gold.
+          </>
+        ) : (
+          <>
+            Starts from <b className="font-medium">{model.name}</b> for their risk profile: {model.funds.map((f) => `${productName(f.productId)} ${f.weight}%`).join(', ')}.
+          </>
+        )}{' '}
+        Build the plan, then generate the proposal with every action. Any change from the model goes to the Investment Committee before it can be downloaded or sent.
       </p>
       {latest && (
         <ul>

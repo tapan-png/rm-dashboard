@@ -4,6 +4,8 @@
  * and withdraws (for a goal, or evenly across funds). Every money movement is
  * an order the client approves in the app. Kept in localStorage.
  */
+import { EXTRA_MODEL_PORTFOLIOS } from '@/mocks/rebalance'
+import { addMonths, format, parseISO } from 'date-fns'
 import { createOrder } from '@/api/orders'
 import { KEYS, read, write } from '@/api/customerStore'
 import { GOALS, MOCK_PROPOSALS } from '@/mocks/engagement'
@@ -11,7 +13,7 @@ import type { Proposal, ProposalLine } from '@/types/engagement'
 
 const delay = () => new Promise((r) => setTimeout(r, 200 + Math.random() * 200))
 
-export type PortfolioEventKind = 'started' | 'lumpsum' | 'sip-start' | 'sip-change' | 'sip-stop' | 'withdraw' | 'goal-added' | 'goal-removed' | 'rebalance'
+export type PortfolioEventKind = 'started' | 'lumpsum' | 'sip-start' | 'sip-change' | 'sip-stop' | 'withdraw' | 'swp-start' | 'goal-added' | 'goal-removed' | 'rebalance'
 
 export interface PortfolioEvent {
   at: string
@@ -19,6 +21,23 @@ export interface PortfolioEvent {
   amount?: number
   goalId?: string
   text: string
+}
+
+/** A systematic withdrawal plan: a set amount paid out each month from some of the funds */
+export interface PortfolioSwp {
+  id: string
+  /** ₹ a month, across the funds it comes from */
+  monthly: number
+  /** Day of the month it pays out, 1–28 */
+  day: number
+  /** First payout, yyyy-MM-dd */
+  startDate: string
+  instalments: number
+  /** Last payout, yyyy-MM-dd */
+  endDate: string
+  productIds: string[]
+  goalId?: string
+  createdAt: string
 }
 
 export interface ClientModelPortfolio {
@@ -36,6 +55,8 @@ export interface ClientModelPortfolio {
   value: number
   startedAt: string
   events: PortfolioEvent[]
+  /** SWPs set up from the portfolio (older saves don't have this) */
+  swps?: PortfolioSwp[]
 }
 
 /** Clients whose accepted proposal already became their model portfolio */
@@ -63,7 +84,8 @@ function seeded(): Record<string, ClientModelPortfolio> {
   return out
 }
 
-const all = (): Record<string, ClientModelPortfolio> => ({ ...seeded(), ...read<Record<string, ClientModelPortfolio>>(KEYS.modelPortfolios, {}) })
+// Extra demo portfolios give a few clients a rebalance waiting on them
+const all = (): Record<string, ClientModelPortfolio> => ({ ...EXTRA_MODEL_PORTFOLIOS, ...seeded(), ...read<Record<string, ClientModelPortfolio>>(KEYS.modelPortfolios, {}) })
 
 export const modelPortfolioOf = (clientId: string): ClientModelPortfolio | undefined => all()[clientId]
 
@@ -75,10 +97,11 @@ function save(p: ClientModelPortfolio) {
 
 const event = (kind: PortfolioEventKind, text: string, amount?: number, goalId?: string): PortfolioEvent => ({ at: new Date().toISOString(), kind, text, amount, goalId })
 
-/** Split an amount across the portfolio's funds by weight, in whole rupees, adding up exactly */
-function splitByWeight(p: ClientModelPortfolio, amount: number) {
-  const lines = p.lines.filter((l) => l.weight > 0)
-  const parts = lines.map((l) => Math.floor((amount * l.weight) / 100))
+/** Split an amount across the portfolio's funds (or some of them) by weight, in whole rupees, adding up exactly */
+export function splitByWeight(p: Pick<ClientModelPortfolio, 'lines'>, amount: number, productIds?: string[]) {
+  const lines = p.lines.filter((l) => l.weight > 0 && (!productIds || productIds.includes(l.productId)))
+  const total = lines.reduce((s, l) => s + l.weight, 0) || 1
+  const parts = lines.map((l) => Math.floor((amount * l.weight) / total))
   parts[parts.length - 1] += amount - parts.reduce((s, x) => s + x, 0)
   return lines.map((l, i) => ({ productId: l.productId, amount: parts[i] }))
 }
@@ -138,6 +161,44 @@ export async function withdraw(clientId: string, amount: number, goal: { id: str
     goalIds: goal ? p.goalIds.filter((g) => g !== goal.id) : p.goalIds,
     events: [...p.events, event('withdraw', goal ? `Withdrawal for ${goal.name}` : 'Withdrawal, evenly across funds', amount, goal?.id)],
   })
+  return parts.length
+}
+
+/** The last payout of an SWP that starts on `startDate` and runs `instalments` months */
+export const swpEndDate = (startDate: string, instalments: number) => addMonths(parseISO(startDate), Math.max(1, instalments) - 1)
+
+/** SWPs still paying out on or after `now` */
+export const activeSwps = (p: ClientModelPortfolio, now = new Date()): PortfolioSwp[] => (p.swps ?? []).filter((s) => s.endDate >= format(now, 'yyyy-MM-dd'))
+
+/**
+ * Sets up an SWP: a monthly payout from the chosen funds (split by their
+ * weights), one SWP order per fund for the client to approve in the app.
+ */
+export async function setupSwp(
+  clientId: string,
+  input: { monthly: number; startDate: string; instalments: number; productIds: string[]; goal?: { id: string; name: string }; note: string },
+): Promise<number> {
+  const p = modelPortfolioOf(clientId)!
+  const day = parseISO(input.startDate).getDate()
+  if (input.monthly <= 0 || day > 28 || input.instalments < 1 || input.instalments > 360) throw new Error('Invalid SWP')
+  if (input.monthly * input.instalments > p.value) throw new Error('More than the portfolio is worth')
+  const parts = splitByWeight(p, input.monthly, input.productIds)
+  if (parts.length === 0) throw new Error('Pick at least one fund')
+  for (const x of parts) await createOrder({ clientId, productId: x.productId, type: 'swp', amount: x.amount, sipDay: day, note: input.note })
+  const end = swpEndDate(input.startDate, input.instalments)
+  const swp: PortfolioSwp = {
+    id: crypto.randomUUID(),
+    monthly: input.monthly,
+    day,
+    startDate: input.startDate,
+    instalments: input.instalments,
+    endDate: format(end, 'yyyy-MM-dd'),
+    productIds: parts.map((x) => x.productId),
+    goalId: input.goal?.id,
+    createdAt: new Date().toISOString(),
+  }
+  const text = `SWP of ₹${input.monthly.toLocaleString('en-IN')} a month${input.goal ? ` for ${input.goal.name}` : ''}, ${format(parseISO(input.startDate), 'MMM yyyy')} to ${format(end, 'MMM yyyy')}`
+  save({ ...p, swps: [...(p.swps ?? []), swp], events: [...p.events, event('swp-start', text, input.monthly, input.goal?.id)] })
   return parts.length
 }
 

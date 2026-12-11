@@ -6,6 +6,7 @@ import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
 import { activityOf, callRequestsOf, goalsOf, proposalsOf, incompleteFlowsOf, markCallBooked, nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
 import type { CallRequest, IncompleteFlow } from '@/mocks/appFlows'
+import { pendingProposalOf, pendingRebalancesOf, type ClientRebalance } from '@/api/rebalanceStatus'
 import { remindersBetween } from '@/api/reminders'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
@@ -15,6 +16,7 @@ import { FLAG_STYLE } from '@/features/customers/CustomerBits'
 import { FLAG_LABEL, FLAG_TONE, FAMILY, nudgesFor, regularElsewhere, type FlagId } from '@/features/customers/insights'
 import type { ClientCtx, TabId } from './Client360'
 import { Empty, Section } from './bits'
+import { RemindButton } from './RemindButton'
 import { goalProgress } from './goalMath'
 import { talkingPoints, type TalkingTopic } from './talkingPoints'
 
@@ -25,6 +27,8 @@ function flagAction(flag: FlagId, ctx: ClientCtx): { text: string; tab?: TabId; 
   switch (flag) {
     case 'call-request':
     case 'stuck':
+    case 'rebalance-pending':
+    case 'proposal-pending':
       return { text: '' }
     case 'regular-funds': {
       const r = regularElsewhere(ctx.portfolio.holdings)
@@ -86,6 +90,10 @@ export function OverviewTab(ctx: ClientCtx) {
                   incompleteFlowsOf(client.id).map((fl) => <FlowRow key={fl.id} flow={fl} ctx={ctx} />)
                 ) : f === 'call-request' ? (
                   callRequestsOf(client.id).map((r) => <CallRequestRow key={r.id} req={r} ctx={ctx} />)
+                ) : f === 'rebalance-pending' ? (
+                  pendingRebalancesOf(client.id, now).map((r) => <RebalanceWaitingRow key={r.eventId} r={r} ctx={ctx} />)
+                ) : f === 'proposal-pending' ? (
+                  <ProposalWaitingRow key={f} ctx={ctx} />
                 ) : (
                   <FlagRow key={f} flag={f} ctx={ctx} />
                 ),
@@ -221,6 +229,48 @@ function FlagRow({ flag, ctx }: { flag: FlagId; ctx: ClientCtx }) {
           <ArrowRight />
         </Button>
       )}
+    </li>
+  )
+}
+
+const daysText = (n: number) => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`)
+
+/** A rebalance from Billions Products › MF Portfolio that reached their app and isn't approved yet */
+function RebalanceWaitingRow({ r, ctx }: { r: ClientRebalance; ctx: ClientCtx }) {
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+      <span className={cn('rounded px-1.5 py-px text-xs', FLAG_STYLE[FLAG_TONE['rebalance-pending']])}>{FLAG_LABEL['rebalance-pending']}</span>
+      <span className="min-w-0 flex-1 text-sm">
+        Rebalance <span className="font-mono text-xs">{r.ref}</span> sent {daysText(r.daysPending)}, not approved yet.
+        <span className="block text-xs text-muted-foreground">{r.title}</span>
+      </span>
+      <RemindButton clientId={ctx.client.id} refId={r.ref} first={ctx.client.name.split(' ')[0]} what="approve the rebalance" />
+      <Button size="sm" variant="ghost" onClick={() => ctx.goTo('products')}>
+        See
+        <ArrowRight />
+      </Button>
+    </li>
+  )
+}
+
+/** A tailored proposal they were sent and haven't accepted */
+function ProposalWaitingRow({ ctx }: { ctx: ClientCtx }) {
+  const w = pendingProposalOf(ctx.client.id, ctx.now)
+  if (!w) return null
+  const p = w.proposal
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+      <span className={cn('rounded px-1.5 py-px text-xs', FLAG_STYLE[FLAG_TONE['proposal-pending']])}>{FLAG_LABEL['proposal-pending']}</span>
+      <span className="min-w-0 flex-1 text-sm">
+        {w.isChange ? 'Change to their model portfolio' : 'Tailored proposal'} <span className="font-mono text-xs">{p.ref}</span> sent {daysText(w.daysSinceSent)}
+        {w.opened ? `, opened${p.viewedAt ? ` ${format(parseISO(p.viewedAt), 'd MMM')}` : ''} but not accepted.` : ', not opened yet.'}
+        {p.expiresAt && <span className="block text-xs text-muted-foreground">Expires {format(parseISO(p.expiresAt), 'd MMM')}</span>}
+      </span>
+      <RemindButton clientId={ctx.client.id} refId={p.ref} first={ctx.client.name.split(' ')[0]} what="review the proposal" />
+      <Button size="sm" variant="ghost" onClick={() => ctx.goTo('products')}>
+        See
+        <ArrowRight />
+      </Button>
     </li>
   )
 }

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { ArrowLeft, ArrowRight, Download, Loader2, Lock, Plus, RotateCcw, Send, ShieldCheck, Trash2, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
-import { modelById, sendProposal } from '@/api/customers'
+import { blendText, modelById, sendProposal } from '@/api/customers'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -14,7 +14,7 @@ import { downloadBlob } from '@/lib/pdf'
 import { cn } from '@/lib/utils'
 import { productName } from '@/mocks/engagement'
 import { PRODUCTS } from '@/mocks/products'
-import { ACTION_LABEL, type Goal, type ProposalAction, type ProposalActionKind, type ProposalLine } from '@/types/engagement'
+import { ACTION_LABEL, type Goal, type ProposalAction, type ProposalBlend, type ProposalActionKind, type ProposalLine } from '@/types/engagement'
 import { BUCKET_LABEL, BUCKET_ORDER, type AssetBucket } from '@/types/portfolio'
 import type { ClientCtx } from '../Client360'
 import { proposalPdf } from './proposalPdf'
@@ -23,6 +23,8 @@ import { afterActions, buildActions, capLabel, groupActions, snapshot } from './
 export interface PlanDraft {
   modelId: string
   goalId?: string
+  goalIds?: string[]
+  blend?: ProposalBlend[]
   lines: ProposalLine[]
   lumpsum: number
   sip: number
@@ -54,7 +56,7 @@ export function ProposalReview({ ctx, draft, planIc, goals, onBack, onDone }: { 
   const { profile } = useAuth()
   const first = client.name.split(' ')[0]
   const generated = useMemo(
-    () => buildActions({ holdings: portfolio.holdings, lines: draft.lines, lumpsum: draft.lumpsum, sip: draft.sip, goals: draft.goalId ? goals.filter((g) => g.id === draft.goalId) : goals, firstName: first, now }),
+    () => buildActions({ holdings: portfolio.holdings, lines: draft.lines, lumpsum: draft.lumpsum, sip: draft.sip, goals: draft.goalIds?.length ? goals.filter((g) => draft.goalIds!.includes(g.id)) : draft.goalId ? goals.filter((g) => g.id === draft.goalId) : goals, firstName: first, now }),
     [portfolio.holdings, draft, goals, first, now],
   )
   const auto = useMemo(() => new Map(generated.map((a) => [a.id, a.note])), [generated])
@@ -67,13 +69,15 @@ export function ProposalReview({ ctx, draft, planIc, goals, onBack, onDone }: { 
   const before = useMemo(() => snapshot(portfolio.holdings), [portfolio.holdings])
   const after = useMemo(() => snapshot(afterActions(portfolio.holdings, actions, draft.lumpsum)), [portfolio.holdings, actions, draft.lumpsum])
   const model = modelById(draft.modelId)
+  const builtFrom = blendText(client.id, draft.blend)
+  const planName = builtFrom ? `Goal plan: ${builtFrom}` : (model?.name ?? '')
 
   const setNote = (id: string, note: string) => setActions((as) => as.map((a) => (a.id === id ? { ...a, note } : a)))
   const payload = { ...draft, actions, before, after }
 
   const download = () =>
     downloadBlob(
-      proposalPdf({ ref: 'Draft', clientName: client.name, rm: { name: profile.name, designation: profile.designation, arn: profile.arn, euin: profile.euin }, modelName: model?.name ?? '', lumpsum: draft.lumpsum, sip: draft.sip, note: draft.note, before, after, actions }),
+      proposalPdf({ ref: 'Draft', clientName: client.name, rm: { name: profile.name, designation: profile.designation, arn: profile.arn, euin: profile.euin }, modelName: planName, lumpsum: draft.lumpsum, sip: draft.sip, note: draft.note, before, after, actions }),
       `Model portfolio proposal ${client.name}.pdf`,
     )
 
@@ -94,6 +98,17 @@ export function ProposalReview({ ctx, draft, planIc, goals, onBack, onDone }: { 
 
   return (
     <div className="space-y-5">
+      <p className="text-xs text-muted-foreground">
+        {builtFrom ? (
+          <>
+            <span className="font-medium text-foreground">Built from:</span> {builtFrom}.
+          </>
+        ) : (
+          <>
+            <span className="font-medium text-foreground">Built from:</span> {model?.name ?? 'the model'} for their risk profile.
+          </>
+        )}
+      </p>
       <div className="grid gap-5 md:grid-cols-2">
         <Compare title="Asset allocation" rows={buckets.map((k) => [BUCKET_LABEL[k as AssetBucket], before.buckets[k] ?? 0, after.buckets[k] ?? 0])} />
         <Compare title="Equity by market cap" rows={caps.map((k) => [capLabel(k), before.caps[k] ?? 0, after.caps[k] ?? 0])} empty="No equity yet." />

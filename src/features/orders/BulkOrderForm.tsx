@@ -4,6 +4,8 @@ import { format } from 'date-fns'
 import { ArrowLeft, ArrowRight, Ban, Check, Info, Loader2, Search, Send, Smartphone, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { createBulkOrder, holdingOf, type NewOrder } from '@/api/orders'
+import { DayOfMonthPicker } from './DayOfMonthPicker'
+import { firstRunDate, lastRunDate } from './runDates'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,7 +34,10 @@ type AmountMode = 'same' | 'pct' | 'holding'
 
 const STEPS = ['Clients', 'What to send', 'Amounts', 'Review and send']
 const TYPE_ORDER: ProductType[] = ['mf', 'sif', 'pms', 'private', 'cat3']
-const SIP_DAYS = [1, 5, 7, 10, 15, 20, 25, 28]
+/** Types that need a set number of monthly runs; SIPs may also run until cancelled */
+const NEEDS_INSTALMENTS: BulkType[] = ['stp', 'swp']
+const MAX_INSTALMENTS = 360
+const defaultInstalments = (t: BulkType) => (NEEDS_INSTALMENTS.includes(t) ? '12' : '')
 const TOGGLE_ON = 'data-[state=on]:border-primary data-[state=on]:bg-brand-50 data-[state=on]:text-brand-800'
 const VIEW_TONE = { positive: 'bg-success-muted text-positive-900', neutral: 'bg-muted text-muted-foreground', negative: 'bg-destructive/10 text-destructive' }
 
@@ -68,6 +73,8 @@ export function BulkOrderForm({
   const [pct, setPct] = useState(2)
   const [overrides, setOverrides] = useState<Record<string, number>>({})
   const [sipDay, setSipDay] = useState(5)
+  /** Kept as typed so the field can be cleared; parsed below */
+  const [instalmentsText, setInstalmentsText] = useState(() => defaultInstalments(type))
   const [included, setIncluded] = useState<Record<string, boolean>>({})
   const [note, setNote] = useState('')
   const [title, setTitle] = useState('')
@@ -85,6 +92,7 @@ export function BulkOrderForm({
     setOverrides({})
     setMode('same')
     setSame(next.type === 'mf' ? 0 : next.minInvestment)
+    setInstalmentsText(defaultInstalments(preferred(next)))
   }
   const pickType = (t: BulkType) => {
     setType(t)
@@ -93,6 +101,7 @@ export function BulkOrderForm({
     setMode(FROM_HOLDING.includes(t) ? 'holding' : 'same')
     setPct(t === 'switch' ? 100 : t === 'stp' || t === 'swp' ? 5 : 2)
     if (!INTO.includes(t)) setToProductId('')
+    setInstalmentsText(defaultInstalments(t))
   }
 
   const defaultAmount = (c: Client) => {
@@ -101,6 +110,11 @@ export function BulkOrderForm({
     return Math.round((c.aum * pct) / 100 / 1000) * 1000
   }
   const amountOf = (c: Client) => overrides[c.id] ?? defaultAmount(c)
+
+  const monthly = MONTHLY.includes(type)
+  const instalmentsError = monthly ? instalmentsProblem(instalmentsText, NEEDS_INSTALMENTS.includes(type)) : undefined
+  /** Monthly runs, when set and valid */
+  const instalments = monthly && !instalmentsError && instalmentsText.trim() ? Number(instalmentsText) : undefined
 
   const chosen = CLIENTS.filter((c) => selected.has(c.id))
   const checks = new Map<string, ClientCheck>()
@@ -116,7 +130,7 @@ export function BulkOrderForm({
   const total = sendList.reduce((s, c) => s + amountOf(c), 0)
 
   const canNext =
-    step === 0 ? selected.size > 0 : step === 1 ? !!p && (!INTO.includes(type) || !!to) : step === 2 ? chosen.every((c) => amountOf(c) > 0) : sendList.length > 0
+    step === 0 ? selected.size > 0 : step === 1 ? !!p && (!INTO.includes(type) || !!to) : step === 2 ? chosen.every((c) => amountOf(c) > 0) && !instalmentsError : sendList.length > 0
 
   const goNext = () => {
     if (step === 2) {
@@ -136,7 +150,8 @@ export function BulkOrderForm({
         toProductId: INTO.includes(type) ? toProductId : undefined,
         type,
         amount: amountOf(c),
-        sipDay: MONTHLY.includes(type) ? sipDay : undefined,
+        sipDay: monthly ? sipDay : undefined,
+        instalments,
         note: note.trim() || undefined,
       }))
       const batch = await createBulkOrder({ title: title.trim() || defaultTitle(p, type, to), productId: p.id, toProductId: INTO.includes(type) ? toProductId : undefined, type, note: note.trim() || undefined }, items)
@@ -204,6 +219,10 @@ export function BulkOrderForm({
             setPct={setPct}
             sipDay={sipDay}
             setSipDay={setSipDay}
+            instalmentsText={instalmentsText}
+            setInstalmentsText={setInstalmentsText}
+            instalmentsError={instalmentsError}
+            instalments={instalments}
             amountOf={amountOf}
             setOverride={(id, v) => setOverrides((o) => ({ ...o, [id]: v }))}
           />
@@ -223,6 +242,7 @@ export function BulkOrderForm({
             note={note}
             setNote={setNote}
             sipDay={sipDay}
+            instalments={instalments}
           />
         )}
       </div>
@@ -236,7 +256,7 @@ export function BulkOrderForm({
         )}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
           {`${selected.size} selected`}
-          {step === 3 && ` · ${sendList.length} will get it · ${formatCompactINR(total)}${MONTHLY.includes(type) ? ' a month' : ''}`}
+          {step === 3 && ` · ${sendList.length} will get it · ${formatCompactINR(total)}${MONTHLY.includes(type) ? ` a month${instalments ? ` × ${instalments}` : ''}` : ''}`}
         </span>
         {step < 3 ? (
           <Button onClick={goNext} disabled={!canNext}>
@@ -252,6 +272,16 @@ export function BulkOrderForm({
       </div>
     </div>
   )
+}
+
+/** Why the typed number of instalments won't do, or undefined when it's fine. */
+function instalmentsProblem(text: string, required: boolean): string | undefined {
+  const t = text.trim()
+  if (!t) return required ? 'Enter how many months it runs.' : undefined
+  if (!/^\d+$/.test(t)) return 'Use a whole number of months.'
+  const n = Number(t)
+  if (n < 1 || n > MAX_INSTALMENTS) return `Between 1 and ${MAX_INSTALMENTS} months.`
+  return undefined
 }
 
 function defaultTitle(p: Product, type: BulkType, to?: Product) {
@@ -626,6 +656,10 @@ function StepAmounts({
   setPct,
   sipDay,
   setSipDay,
+  instalmentsText,
+  setInstalmentsText,
+  instalmentsError,
+  instalments,
   amountOf,
   setOverride,
 }: {
@@ -640,9 +674,18 @@ function StepAmounts({
   setPct: (n: number) => void
   sipDay: number
   setSipDay: (n: number) => void
+  instalmentsText: string
+  setInstalmentsText: (s: string) => void
+  instalmentsError?: string
+  instalments?: number
   amountOf: (c: Client) => number
   setOverride: (id: string, v: number) => void
 }) {
+  const monthly = MONTHLY.includes(type)
+  const required = NEEDS_INSTALMENTS.includes(type)
+  /** STPs and SWPs can't move out more than the client holds */
+  const overHolding = (c: Client) => required && !!instalments && amountOf(c) * instalments > holdingOf(c.id, product.id)
+  const overCount = clients.filter(overHolding).length
   const modes: [AmountMode, string][] =
     FROM_HOLDING.includes(type) ? [['holding', type === 'switch' ? '% of what they hold' : 'Monthly % of their holding'], ['same', 'Same amount for all']] : [['same', 'Same amount for all'], ['pct', '% of their assets']]
   const min = type === 'sip' ? (product.minSip ?? 500) : type === 'stp' || type === 'swp' ? 1000 : product.minInvestment
@@ -667,24 +710,44 @@ function StepAmounts({
             <span className="text-sm text-muted-foreground">%{mode === 'pct' ? ' of each client’s assets with Billions' : ' of their holding'}</span>
           </div>
         )}
-        {MONTHLY.includes(type) && (
+      </div>
+      {monthly && (
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="bulk-instalments">Number of instalments{required ? '' : ' (optional)'}</Label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="bulk-instalments"
+                inputMode="numeric"
+                value={instalmentsText}
+                onChange={(e) => setInstalmentsText(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
+                placeholder={required ? '' : 'Until cancelled'}
+                aria-invalid={!!instalmentsError}
+                aria-describedby="bulk-instalments-hint"
+                className="w-32 text-right tabular-nums"
+              />
+              <span className="text-sm text-muted-foreground">months</span>
+            </div>
+            <p id="bulk-instalments-hint" className={cn('text-xs', instalmentsError ? 'text-destructive' : 'text-muted-foreground')}>
+              {instalmentsError ??
+                (instalments
+                  ? `Last instalment ${format(lastRunDate(sipDay, instalments), 'MMM yyyy')} · ${mode === 'same' && same ? `${formatCompactINR(same * instalments)} per client in all` : 'total per client below'}`
+                  : 'Runs until the client stops it.')}
+            </p>
+          </div>
           <div className="space-y-1.5">
             <Label>{type === 'sip' ? 'Debit date' : type === 'stp' ? 'Transfer date' : 'Payout date'}</Label>
-            <Select value={String(sipDay)} onValueChange={(v) => setSipDay(Number(v))}>
-              <SelectTrigger className="w-40" aria-label="SIP debit date">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SIP_DAYS.map((d) => (
-                  <SelectItem key={d} value={String(d)}>
-                    {ordinal(d)} of each month
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <DayOfMonthPicker value={sipDay} onChange={setSipDay} label={type === 'sip' ? 'Debit date' : type === 'stp' ? 'Transfer date' : 'Payout date'} />
           </div>
-        )}
-      </div>
+        </div>
+      )}
+      {overCount > 0 && (
+        <p role="status" className="flex gap-1.5 text-xs text-caution-1000">
+          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+          {overCount === 1 ? '1 client' : `${overCount} clients`}: {type === 'stp' ? 'transfers' : 'withdrawals'} over {instalments} months add up to more than they hold in {product.name}. Lower the amount or the
+          instalments, or the last ones will fail.
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         Minimum {formatCompactINR(min)}. Change any client’s amount below; that overrides the rule above.
       </p>
@@ -696,7 +759,8 @@ function StepAmounts({
               <th className="px-3 py-2 text-left font-medium">Client</th>
               <th className="px-3 py-2 text-right font-medium">With Billions</th>
               {(type === 'switch' || product.type === 'mf') && <th className="px-3 py-2 text-right font-medium">In this fund</th>}
-              <th className="w-48 px-3 py-2 text-right font-medium">Amount</th>
+              <th className="w-48 px-3 py-2 text-right font-medium">{monthly ? 'A month' : 'Amount'}</th>
+              {instalments && <th className="px-3 py-2 text-right font-medium">Total over {instalments}</th>}
             </tr>
           </thead>
           <tbody>
@@ -712,6 +776,12 @@ function StepAmounts({
                   <td className="px-3 py-1.5">
                     <AmountInput value={a} onChange={(v) => setOverride(c.id, v)} label={`Amount for ${c.name}`} className={cn(a > 0 && a < min && '[&_input]:border-destructive')} />
                   </td>
+                  {instalments && (
+                    <td className={cn('px-3 py-1.5 text-right tabular-nums', overHolding(c) ? 'text-caution-1000' : 'text-muted-foreground')}>
+                      {overHolding(c) && <TriangleAlert className="mr-1 inline size-3.5 align-[-2px]" aria-label="More than they hold" />}
+                      {a ? formatCompactINR(a * instalments) : '–'}
+                    </td>
+                  )}
                 </tr>
               )
             })}
@@ -738,6 +808,7 @@ function StepReview({
   note,
   setNote,
   sipDay,
+  instalments,
 }: {
   product: Product
   to?: Product
@@ -752,6 +823,7 @@ function StepReview({
   note: string
   setNote: (s: string) => void
   sipDay: number
+  instalments?: number
 }) {
   const blocked = clients.filter((c) => checks.get(c.id)?.block.length)
   const risky = clients.filter((c) => checks.get(c.id)?.riskMismatch && !checks.get(c.id)?.block.length)
@@ -766,7 +838,12 @@ function StepReview({
           </Badge>
           {MONTHLY.includes(type) && (
             <Badge variant="secondary">
-              {type === 'sip' ? 'Debits' : type === 'stp' ? 'Transfers' : 'Pays out'} on the {ordinal(sipDay)}
+              {type === 'sip' ? 'Debits' : type === 'stp' ? 'Transfers' : 'Pays out'} on the {ordinal(sipDay)} · first {format(firstRunDate(sipDay), 'd MMM yyyy')}
+            </Badge>
+          )}
+          {MONTHLY.includes(type) && (
+            <Badge variant="secondary">
+              {instalments ? `${instalments} instalments · last ${format(lastRunDate(sipDay, instalments), 'MMM yyyy')}` : 'Until cancelled'}
             </Badge>
           )}
         </div>
@@ -801,6 +878,7 @@ function StepReview({
                 const ch = checks.get(c.id)
                 const blockedRow = !!ch?.block.length
                 const on = isIn(c)
+                const over = NEEDS_INSTALMENTS.includes(type) && !!instalments && amountOf(c) * instalments > holdingOf(c.id, product.id)
                 return (
                   <tr key={c.id} className={cn('border-t', !on && 'text-muted-foreground')}>
                     <td className="px-3 py-2 align-top">
@@ -830,14 +908,29 @@ function StepReview({
                           {w}
                         </span>
                       ))}
-                      {ch && !ch.block.length && !ch.warn.length && (
+                      {over && (
+                        <span className="flex items-center gap-1 text-caution-1000">
+                          <TriangleAlert className="size-3 shrink-0" />
+                          {instalments} {type === 'stp' ? 'transfers' : 'withdrawals'} add up to more than the {formatCompactINR(holdingOf(c.id, product.id))} held
+                        </span>
+                      )}
+                      {ch && !ch.block.length && !ch.warn.length && !over && (
                         <span className="flex items-center gap-1 text-success">
                           <Check className="size-3" />
                           All clear
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right align-top font-semibold tabular-nums">{formatINR(amountOf(c))}</td>
+                    <td className="px-3 py-2 text-right align-top tabular-nums">
+                      <span className="font-semibold">{formatINR(amountOf(c))}</span>
+                      {MONTHLY.includes(type) && (
+                        <span className="text-muted-foreground">
+                          {' '}
+                          a month{instalments ? ` × ${instalments}` : ''}
+                        </span>
+                      )}
+                      {instalments && <span className="block text-xs text-muted-foreground">{formatCompactINR(amountOf(c) * instalments)} in all</span>}
+                    </td>
                   </tr>
                 )
               })}

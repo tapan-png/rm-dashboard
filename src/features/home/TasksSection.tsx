@@ -22,6 +22,7 @@ const KIND_DOT: Record<HomeTask['kind'], string> = {
   'failed-sip': 'bg-negative-700',
   onboard: 'bg-brand-600',
   proposal: 'bg-brand-800',
+  rebalance: 'bg-caution-800',
   kyc: 'bg-caution-600',
   'follow-up': 'bg-ink-500',
   lead: 'bg-brand-300',

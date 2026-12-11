@@ -105,6 +105,7 @@ function Body({ order: o, batch, onChanged }: { order: Order; batch?: BulkBatch;
     ['Type', ORDER_TYPE_LABEL[o.type]],
     [o.type === 'sip' || o.type === 'stp' || o.type === 'swp' ? 'Monthly amount' : o.type === 'interest' ? 'Proposed ticket' : 'Amount', formatINR(o.amount)],
   ]
+  if (o.instalments) rows.push(['Instalments', `${formatINR(o.amount)} a month × ${o.instalments}`], ['Total', formatINR(o.amount * o.instalments)])
   if (o.sipDay) rows.push([o.type === 'swp' ? 'Payout date' : o.type === 'stp' ? 'Transfer date' : 'Debit date', `${ordinal(o.sipDay)} of each month`])
   if (o.nav) rows.push(['NAV', `₹${o.nav.toFixed(4)}`])
   if (o.units) rows.push(['Units', o.units.toFixed(3)])

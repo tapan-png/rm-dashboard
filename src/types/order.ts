@@ -32,6 +32,8 @@ export interface Order {
   amount: number
   /** SIPs, STPs and SWPs: day of the month it runs */
   sipDay?: number
+  /** SIPs, STPs and SWPs: how many monthly runs (open-ended when missing) */
+  instalments?: number
   createdAt: string
   updatedAt: string
   status: OrderStatus

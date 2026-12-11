@@ -4,7 +4,7 @@ import { format, parseISO } from 'date-fns'
 import { ArrowDownToLine, CalendarClock, Link2, Plus, PlusCircle, Target, Unlink, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { goalsOf, modelById, preferencesOf, proposalsOf } from '@/api/customers'
-import { modelPortfolioOf, removeGoalFromPortfolio, type ClientModelPortfolio } from '@/api/modelPortfolio'
+import { activeSwps, modelPortfolioOf, removeGoalFromPortfolio, type ClientModelPortfolio } from '@/api/modelPortfolio'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatCompactINR, ordinal } from '@/lib/format'
@@ -20,6 +20,7 @@ import { TailorDialog } from '../TailorDialog'
 import { Section } from '../bits'
 import { AddGoalDialog, MoneyDialog, type MoneyMode } from './PortfolioDialogs'
 import { ProposalRow } from './ProposalRow'
+import { RebalanceBanner } from './RebalanceBanner'
 import { SetupSteps } from './SetupSteps'
 
 /**
@@ -114,11 +115,22 @@ function Manage({ ctx, pf, onChange }: { ctx: ClientCtx; pf: ClientModelPortfoli
         </div>
       </div>
 
+      <RebalanceBanner clientId={client.id} first={first} now={now} onChange={onChange} />
+
       <dl className="grid grid-cols-2 gap-3 rounded-lg bg-brand-50 p-4 sm:grid-cols-4">
         <Stat label="Value" value={formatCompactINR(pf.value)} />
         <Stat label="Invested" value={formatCompactINR(pf.invested)} />
         <Stat label="Gain" value={gain === 0 ? '₹0' : <span className={gain > 0 ? 'text-positive-800' : 'text-negative-800'}>{`${gain > 0 ? '+' : '−'}${formatCompactINR(Math.abs(gain))}`}</span>} />
         <Stat label="Monthly SIP" value={pf.sip ? `${formatCompactINR(pf.sip)} · ${ordinal(pf.sipDay)}` : 'None'} />
+        {activeSwps(pf, now).map((w) => (
+          <div key={w.id} className="col-span-full flex items-center gap-2 text-xs text-muted-foreground">
+            <ArrowDownToLine className="size-3.5 text-brand-700" />
+            <span>
+              <span className="font-medium text-foreground tabular-nums">SWP {formatCompactINR(w.monthly)} a month</span> on the {ordinal(w.day)}, {format(parseISO(w.startDate), 'MMM yyyy')} till {format(parseISO(w.endDate), 'MMM yyyy')}
+              {w.goalId ? ` · for ${allGoals.find((g) => g.id === w.goalId)?.name ?? 'a goal'}` : ''}
+            </span>
+          </div>
+        ))}
       </dl>
 
       {chips.length > 0 && (

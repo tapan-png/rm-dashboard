@@ -7,6 +7,7 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { accountsOf, ALL_ACTIVITY, incompleteFlowsOf } from '@/api/customers'
 import { lastDebit, productById } from '@/api/orders'
+import { rebalancesOf } from '@/api/rebalanceStatus'
 import type { HomeSnapshot } from '@/api/home'
 import { formatCompactINR } from '@/lib/format'
 import type { Client } from '@/types/client'
@@ -104,6 +105,15 @@ export function buildUpdates(s: HomeSnapshot, now: Date): ClientUpdate[] {
     if (p.status === 'accepted') out.push({ id: `prop-${p.id}-a`, kind: 'proposals', at: parseISO(p.updatedAt), client: c, title: `Accepted your tailored portfolio ${p.ref}`, detail: `${p.lumpsum ? `${formatCompactINR(p.lumpsum)} lump sum` : ''}${p.lumpsum && p.sip ? ' and ' : ''}${p.sip ? `${formatCompactINR(p.sip)} a month SIP` : ''} going through`, tone: 'good', to: c360(c, 'products'), cta: 'See proposal' })
     if (p.status === 'declined') out.push({ id: `prop-${p.id}-d`, kind: 'proposals', at: parseISO(p.updatedAt), client: c, title: `Declined your tailored portfolio ${p.ref}`, detail: 'Ask what didn’t fit before you try again.', tone: 'risk', to: c360(c, 'products'), cta: 'See proposal' })
     if (p.status === 'ic-returned') out.push({ id: `prop-${p.id}-ic`, kind: 'proposals', at: parseISO(p.updatedAt), client: c, title: `The Investment Committee sent back ${p.ref}`, detail: p.icNote, tone: 'warn', to: c360(c, 'products'), cta: 'Revise' })
+  }
+
+  // Answers to rebalances from MF Portfolio
+  for (const c of s.customers) {
+    for (const r of rebalancesOf(c.id, now)) {
+      if (r.state === 'pending' || !r.decidedAt) continue
+      const ok = r.state === 'accepted'
+      out.push({ id: `rb-${c.id}-${r.eventId}`, kind: 'proposals', at: parseISO(r.decidedAt + 'T10:00:00'), client: c, title: `${ok ? 'Approved' : 'Declined'} rebalance ${r.ref}`, detail: ok ? r.title : 'Their model portfolio stays on the old mix. Ask why.', tone: ok ? 'good' : 'risk', to: c360(c, 'products'), cta: 'See portfolio' })
+    }
   }
 
   // Signals from the app

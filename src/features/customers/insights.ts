@@ -6,6 +6,7 @@
 import { differenceInCalendarDays, differenceInMonths, parseISO } from 'date-fns'
 import { accountsOf, activityOf, callRequestsOf, holdingsOf, incompleteFlowsOf, proposalsOf } from '@/api/customers'
 import { lastContactOf } from '@/api/meetingLogs'
+import { pendingProposalOf, pendingRebalancesOf, portfolioForRebalance } from '@/api/rebalanceStatus'
 import { NO_CONTACT_DAYS } from '@/features/calendar/outreach'
 import { formatCompactINR } from '@/lib/format'
 import { aumHistory, trackingLevel, type TrackingLevel } from '@/mocks/portfolio'
@@ -96,7 +97,7 @@ export function familiesHeld(c: Client, holdings = holdingsOf(c.id)): Map<Produc
     const f = FAMILY_OF_CLASS[h.assetClass]
     if (f) out.set(f, (out.get(f) ?? 0) + h.value)
   }
-  if (proposalsOf(c.id).some((p) => p.status === 'accepted')) out.set('model', out.get('mf') ?? 0)
+  if (proposalsOf(c.id).some((p) => p.status === 'accepted') || portfolioForRebalance(c.id)) out.set('model', out.get('mf') ?? 0)
   return out
 }
 
@@ -118,6 +119,8 @@ export type FlagId =
   | 'redeem'
   | 'interest'
   | 'lagging'
+  | 'rebalance-pending'
+  | 'proposal-pending'
 
 export const FLAG_LABEL: Record<FlagId, string> = {
   'call-request': 'Booked a call in the app',
@@ -135,6 +138,8 @@ export const FLAG_LABEL: Record<FlagId, string> = {
   redeem: 'Looked at redeeming',
   interest: 'Showing interest',
   lagging: 'Lagging funds',
+  'rebalance-pending': 'Rebalance not done',
+  'proposal-pending': 'Proposal not acted on',
 }
 
 export const FLAG_TONE: Record<FlagId, 'risk' | 'warn' | 'good' | 'info'> = {
@@ -153,6 +158,8 @@ export const FLAG_TONE: Record<FlagId, 'risk' | 'warn' | 'good' | 'info'> = {
   redeem: 'risk',
   interest: 'good',
   lagging: 'warn',
+  'rebalance-pending': 'warn',
+  'proposal-pending': 'info',
 }
 
 export interface CustomerSummary {
@@ -205,6 +212,9 @@ export function summarize(c: Client, now: Date): CustomerSummary {
 
   const flags: FlagId[] = []
   if (callRequestsOf(c.id).length) flags.push('call-request')
+  // Sent to their app and waiting on them
+  if (pendingRebalancesOf(c.id, now).length) flags.push('rebalance-pending')
+  if (pendingProposalOf(c.id, now)) flags.push('proposal-pending')
   if (incompleteFlowsOf(c.id).length) flags.push('stuck')
   if (regularElsewhere(holdings).length) flags.push('regular-funds')
   if (c.stage !== 'lead' && !last && differenceInCalendarDays(now, parseISO(c.assignedAt)) <= 30) flags.push('new')

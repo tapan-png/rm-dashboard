@@ -30,12 +30,13 @@ import { eligibility, FAMILY, FAMILY_ORDER, FLAG_LABEL, summarize, type Customer
 import { useCustomers } from './useCustomers'
 
 /** Ready-made views that answer "who should I call today?" */
-type View = 'all' | 'calls' | 'stuck' | 'regular' | 'new' | 'overdue' | 'not-invested' | 'not-tracking' | 'interest' | 'risk' | 'money' | 'portfolio' | 'compliance' | 'top'
+type View = 'all' | 'waiting' | 'calls' | 'stuck' | 'regular' | 'new' | 'overdue' | 'not-invested' | 'not-tracking' | 'interest' | 'risk' | 'money' | 'portfolio' | 'compliance' | 'top'
 
 const VIEWS: { id: View; label: string; test: (s: CustomerSummary) => boolean; hint: string }[] = [
   { id: 'all', label: 'Everyone', test: () => true, hint: '' },
   { id: 'new', label: 'New to you', test: (s) => s.flags.includes('new'), hint: 'Assigned in the last 30 days and not contacted yet.' },
   { id: 'calls', label: 'Booked a call', test: (s) => s.flags.includes('call-request'), hint: 'Booked a call with you in the app. Confirm it and send the invite.' },
+  { id: 'waiting', label: 'Waiting on client', test: (s) => s.flags.includes('rebalance-pending') || s.flags.includes('proposal-pending'), hint: 'Sent a rebalance or a tailored proposal to their app and haven’t approved it yet. Remind them or call.' },
   { id: 'stuck', label: 'Stuck in the app', test: (s) => s.flags.includes('stuck'), hint: 'Started something in the app (a PMS, an AIF, a demat, KYC) and stopped partway.' },
   { id: 'regular', label: 'Regular funds elsewhere', test: (s) => s.flags.includes('regular-funds'), hint: 'Hold regular-plan funds through another distributor. Move them to Billions’ ARN.' },
   { id: 'interest', label: 'Showing interest', test: (s) => s.flags.includes('interest'), hint: 'Looked at products, started a SIP or opened a proposal in the last two weeks.' },

@@ -19,12 +19,12 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { formatCompactINR, formatINR } from '@/lib/format'
+import { formatCompactINR } from '@/lib/format'
 import { useNow } from '@/hooks/useNow'
 import { cn } from '@/lib/utils'
 import { PRODUCT_TYPE_LABEL, type ProductType } from '@/types/product'
 import { ORDER_STATUS_LABEL, ORDER_TYPE_LABEL, type BulkBatch, type Order, type OrderStatus, type OrderType } from '@/types/order'
-import { OrderProduct, OrderStatusBadge } from './OrderBits'
+import { OrderAmount, OrderProduct, OrderStatusBadge } from './OrderBits'
 import { OPEN_STATUSES } from './orderMeta'
 import { OrderSheet } from './OrderSheet'
 
@@ -95,8 +95,7 @@ const columns = helper.columns([
     sortFn: 'basic',
     cell: (c) => (
       <span className="block text-right font-semibold whitespace-nowrap tabular-nums">
-        {formatINR(c.getValue())}
-        {['sip', 'stp', 'swp'].includes(c.row.original.type) && <span className="font-normal text-muted-foreground">/mo</span>}
+        <OrderAmount order={c.row.original} />
       </span>
     ),
   }),

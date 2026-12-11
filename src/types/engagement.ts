@@ -144,12 +144,25 @@ export interface AllocationSnapshot {
   total: number
 }
 
+/** One goal in a goal-based plan: the model its horizon allows and its share of the plan */
+export interface ProposalBlend {
+  goalId: string
+  modelId: string
+  /** Share of the plan, 0–1 */
+  weight: number
+}
+
 export interface Proposal {
   id: string
   ref: string
   clientId: string
+  /** The model of the highest-weight goal (or the risk-profile model) */
   modelId: string
   goalId?: string
+  /** Goals the plan is built for */
+  goalIds?: string[]
+  /** How the goal models were blended, when built from goals */
+  blend?: ProposalBlend[]
   lines: ProposalLine[]
   /** Lump sum to invest now, ₹ */
   lumpsum: number

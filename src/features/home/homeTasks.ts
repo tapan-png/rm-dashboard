@@ -9,6 +9,7 @@ import { callRequestsOf, markCallBooked, nudgesOf, profileOf, sendNudge } from '
 import { customerById } from '@/api/customerStore'
 import { lastContactOf } from '@/api/meetingLogs'
 import { lastDebit, nextDebit, productById, sendSipReminder } from '@/api/orders'
+import { pendingRebalancesOf, remindedAt, remindToAct } from '@/api/rebalanceStatus'
 import { remindersBetween } from '@/api/reminders'
 import { readTasks } from '@/api/tasks'
 import type { HomeSnapshot } from '@/api/home'
@@ -18,7 +19,7 @@ import { trackingLevel } from '@/mocks/portfolio'
 import type { MeetingLog } from '@/types/calendar'
 import type { Client } from '@/types/client'
 
-export type TaskKind = 'call-request' | 'onboard' | 'follow-up' | 'overdue' | 'proposal' | 'kyc' | 'failed-sip' | 'lead'
+export type TaskKind = 'call-request' | 'onboard' | 'follow-up' | 'overdue' | 'proposal' | 'rebalance' | 'kyc' | 'failed-sip' | 'lead'
 
 /** Filter groups shown as chips */
 export type TaskGroup = 'onboarding' | 'calls' | 'follow-ups' | 'proposals' | 'service'
@@ -30,6 +31,7 @@ export const TASK_GROUP: Record<TaskKind, TaskGroup> = {
   lead: 'calls',
   'follow-up': 'follow-ups',
   proposal: 'proposals',
+  rebalance: 'proposals',
   kyc: 'service',
   'failed-sip': 'service',
 }
@@ -38,7 +40,7 @@ export const TASK_GROUP_LABEL: Record<TaskGroup, string> = {
   onboarding: 'Onboarding',
   calls: 'Calls',
   'follow-ups': 'Follow-ups',
-  proposals: 'Proposals',
+  proposals: 'Proposals and rebalances',
   service: 'KYC and SIPs',
 }
 
@@ -48,6 +50,7 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   'follow-up': 'Follow-up',
   overdue: 'Overdue for a call',
   proposal: 'Proposal',
+  rebalance: 'Rebalance not done',
   kyc: 'KYC',
   'failed-sip': 'SIP debit failed',
   lead: 'Lead',
@@ -97,6 +100,7 @@ const KIND_WEIGHT: Record<TaskKind, number> = {
   'failed-sip': 50,
   onboard: 40,
   proposal: 35,
+  rebalance: 33,
   kyc: 32,
   'follow-up': 30,
   lead: 20,
@@ -128,6 +132,11 @@ const first = (c: Client) => c.name.split(' ')[0]
 const c360 = (c: Client, tab?: string) => `/customers/clients/${c.id}${tab ? `?tab=${tab}` : ''}`
 const schedule = (c: Client, title: string, at?: string) => `/calendar?with=${c.id}&title=${encodeURIComponent(title)}${at ? `&at=${encodeURIComponent(at)}` : ''}`
 const call = (c: Client): TaskAction => ({ icon: 'call', label: 'Call', href: `tel:+91${c.mobile}` })
+
+/** Remind the client in their app to act on a rebalance or proposal; shown as done once sent */
+function remindAction(c: Client, ref: string, what: string): TaskAction {
+  return remindedAt(c.id, ref) ? { icon: 'nudge', label: 'Remind', doneLabel: 'Reminder sent' } : { icon: 'nudge', label: 'Remind in the app', run: () => remindToAct(c.id, ref), toast: `Reminded ${first(c)} to ${what}.`, primary: true }
+}
 
 function task(t: Omit<HomeTask, 'urgency' | 'score' | 'when'> & { timed?: boolean }, now: Date): HomeTask {
   const urgency = urgencyOf(t.due, now)
@@ -235,7 +244,27 @@ export function buildTasks(s: HomeSnapshot, now: Date, logs: Record<string, Meet
       out.push(task({ id: `proposal-${p.id}-viewed`, kind: 'proposal', title: `Follow up: ${first(c)} opened your proposal`, client: c, why: `${p.ref} viewed ${p.viewedAt ? format(parseISO(p.viewedAt), 'd MMM') : 'recently'}, no reply yet${expires ? ` · expires ${format(expires, 'd MMM')}` : ''}`, due: endOfDay(now), actions: [{ ...call(c), primary: true }, { icon: 'open', label: 'See proposal', to: c360(c, 'products') }] }, now))
     } else if (p.status === 'sent' && p.sentAt && differenceInCalendarDays(now, parseISO(p.sentAt)) >= 2) {
       const days = differenceInCalendarDays(now, parseISO(p.sentAt))
-      out.push(task({ id: `proposal-${p.id}-sent`, kind: 'proposal', title: `${first(c)} hasn’t opened your proposal`, client: c, why: `${p.ref} sent ${days} days ago${expires ? ` · expires ${format(expires, 'd MMM')}` : ''}`, due: expires && differenceInCalendarDays(expires, now) <= 3 ? expires : endOfDay(addDays(parseISO(p.sentAt), 3)), actions: [{ icon: 'nudge', label: 'Nudge in the app', run: () => sendNudge(c.id, 'finish-flow'), toast: `Reminded ${first(c)} to review the proposal.`, primary: true }, call(c)] }, now))
+      out.push(task({ id: `proposal-${p.id}-sent`, kind: 'proposal', title: `${first(c)} hasn’t opened your proposal`, client: c, why: `${p.ref} sent ${days} days ago${expires ? ` · expires ${format(expires, 'd MMM')}` : ''}`, due: expires && differenceInCalendarDays(expires, now) <= 3 ? expires : endOfDay(addDays(parseISO(p.sentAt), 3)), actions: [remindAction(c, p.ref, 'review the proposal'), call(c)] }, now))
+    }
+  }
+
+  // Rebalances from MF Portfolio that reached the client's app and aren't approved (a week to act on them)
+  for (const c of s.customers) {
+    for (const r of pendingRebalancesOf(c.id, now)) {
+      out.push(
+        task(
+          {
+            id: `rebalance-${c.id}-${r.eventId}`,
+            kind: 'rebalance',
+            title: `${first(c)} hasn’t approved rebalance ${r.ref}`,
+            client: c,
+            why: `${r.title} · sent ${r.daysPending === 0 ? 'today' : r.daysPending === 1 ? 'yesterday' : `${r.daysPending} days ago`}`,
+            due: endOfDay(addDays(parseISO(r.sentAt), 7)),
+            actions: [remindAction(c, r.ref, 'approve the rebalance'), call(c), { icon: 'open', label: 'Open', to: c360(c, 'products') }],
+          },
+          now,
+        ),
+      )
     }
   }
 

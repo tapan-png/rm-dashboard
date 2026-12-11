@@ -77,6 +77,8 @@ export interface NewOrder {
   type: OrderType
   amount: number
   sipDay?: number
+  /** SIPs, STPs and SWPs: how many monthly runs */
+  instalments?: number
   note?: string
 }
 

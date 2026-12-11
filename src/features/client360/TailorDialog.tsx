@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { ArrowRight, Plus, Smartphone, TriangleAlert, X } from 'lucide-react'
-import { defaultModelFor, goalsOf, modelById, modelList, preferencesOf } from '@/api/customers'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowRight, Check, Plus, Smartphone, TriangleAlert, X } from 'lucide-react'
+import { defaultModelFor, goalBlendFor, goalsOf, modelById, preferencesOf } from '@/api/customers'
 import { preferenceConflicts } from './preferences'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -9,7 +9,9 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/hooks/useAuth'
-import { formatCompactINR, formatINR } from '@/lib/format'
+import { formatCompactINR, formatINR, formatYearsMonths } from '@/lib/format'
+import { SleeveBar } from '@/features/allocate/bits'
+import type { GoalBlend } from '@/lib/goalBlend'
 import { cn } from '@/lib/utils'
 import { productName } from '@/mocks/engagement'
 import { PRODUCTS } from '@/mocks/products'
@@ -24,10 +26,8 @@ const MAX_SHIFT = 10
 
 const FUND_POOL = PRODUCTS.filter((p) => (p.type === 'mf' || p.type === 'sif') && p.houseView !== 'negative')
 
-function linesFor(modelId: string): ProposalLine[] {
-  const m = modelById(modelId)!
-  return m.funds.map((f) => ({ productId: f.productId, modelWeight: f.weight, weight: f.weight }))
-}
+/** The blended model's funds, as untouched plan lines */
+const linesFor = (b: GoalBlend): ProposalLine[] => b.funds.map((f) => ({ productId: f.productId, modelWeight: f.weight, weight: f.weight }))
 
 /** Plain-language differences from the model, as the app shows them */
 function differencesOf(lines: ProposalLine[]): string[] {
@@ -47,15 +47,13 @@ function differencesOf(lines: ProposalLine[]): string[] {
 
 /**
  * Why a plan needs the Investment Committee before the client sees it. Any
- * change from the model portfolio for their risk profile, by anyone, goes to
- * the IC; so does a ticket above what the RM's role can send on their own.
+ * change from the model derived from their goals and risk profile, by anyone,
+ * goes to the IC; so does a ticket above what the RM's role can send on their
+ * own. The model itself is derived, so the RM can't pick another.
  */
-export function icReasons(opts: { lines: ProposalLine[]; modelId: string; profileModelId: string; lumpsum: number; sip: number; role: UserRole }): string[] {
-  const { lines, modelId, profileModelId, lumpsum, sip, role } = opts
+export function icReasons(opts: { lines: ProposalLine[]; lumpsum: number; sip: number; role: UserRole }): string[] {
+  const { lines, lumpsum, sip, role } = opts
   const out: string[] = []
-  const picked = modelById(modelId)
-  const profileModel = modelById(profileModelId)
-  if (modelId !== profileModelId) out.push(`Uses ${picked?.name ?? 'another model'} instead of ${profileModel?.name ?? 'the one'} for their risk profile${(picked?.riskLevel ?? 0) > (profileModel?.riskLevel ?? 0) ? ', which is riskier' : ''}`)
   const reweighted = lines.filter((l) => l.modelWeight > 0 && l.weight > 0 && l.weight !== l.modelWeight)
   if (reweighted.length) out.push(`${reweighted.length} ${reweighted.length === 1 ? 'fund’s weight changed' : 'funds’ weights changed'}${reweighted.some((l) => Math.abs(l.weight - l.modelWeight) > MAX_SHIFT) ? `, some by more than ${MAX_SHIFT} points` : ''}`)
   const skipped = lines.filter((l) => l.modelWeight > 0 && l.weight === 0)
@@ -68,13 +66,17 @@ export function icReasons(opts: { lines: ProposalLine[]; modelId: string; profil
   return out
 }
 
-export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initialGoalId }: { ctx: ClientCtx; onClose: () => void; initialLumpsum?: number; initialSip?: number; initialGoalId?: string }) {
+/** `initialGoalId` is kept for callers; every goal starts selected, so it's always in the plan */
+export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip }: { ctx: ClientCtx; onClose: () => void; initialLumpsum?: number; initialSip?: number; initialGoalId?: string }) {
   const { client, portfolio } = ctx
   const { profile } = useAuth()
-  const goals = goalsOf(client.id)
-  const [modelId, setModelId] = useState(defaultModelFor(client).id)
-  const [goalId, setGoalId] = useState<string>(initialGoalId ?? 'none')
-  const [lines, setLines] = useState<ProposalLine[]>(() => linesFor(defaultModelFor(client).id))
+  const goals = useMemo(() => goalsOf(client.id), [client.id])
+  // Every goal counts by default; none selected means the risk-profile model
+  // Emergency funds usually sit in liquid funds outside the plan, so they start unticked
+  const [goalIds, setGoalIds] = useState<string[]>(() => goals.filter((g) => g.kind !== 'emergency').map((g) => g.id))
+  const blend = useMemo(() => goalBlendFor(client, goals.filter((g) => goalIds.includes(g.id))), [client, goals, goalIds])
+  const modelId = blend.primaryModelId
+  const [lines, setLines] = useState<ProposalLine[]>(() => linesFor(blend))
   // Start from part of their idle cash, between ₹5 L and ₹50 L
   const [lumpsum, setLumpsum] = useState(() => initialLumpsum ?? Math.round(Math.min(5000000, Math.max(500000, ctx.summary.idleCash * 0.5)) / 100000) * 100000)
   const [sip, setSip] = useState(initialSip ?? 50000)
@@ -93,13 +95,16 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
   }
   const against = lines.filter((l) => l.weight > 0 && conflictsOf(l.productId).length > 0)
   const valid = total === 100 && (lumpsum > 0 || sip > 0)
-  const ic = icReasons({ lines, modelId, profileModelId: defaultModelFor(client).id, lumpsum, sip, role: profile.role })
+  const ic = icReasons({ lines, lumpsum, sip, role: profile.role })
   const [step, setStep] = useState<'plan' | 'proposal'>('plan')
 
-  const pickModel = (id: string) => {
-    setModelId(id)
-    setLines(linesFor(id))
+  /** Changing the goals rebuilds the plan from the new blend */
+  const pickGoals = (ids: string[]) => {
+    setGoalIds(ids)
+    setLines(linesFor(goalBlendFor(client, goals.filter((g) => ids.includes(g.id)))))
   }
+  const toggleGoal = (id: string) => pickGoals(goalIds.includes(id) ? goalIds.filter((x) => x !== id) : [...goalIds, id])
+  const selectedGoals = goals.filter((g) => goalIds.includes(g.id))
   const setWeight = (id: string, w: number, reason?: string) => setLines((ls) => ls.map((l) => (l.productId === id ? { ...l, weight: Math.max(0, Math.min(100, w)), reason: reason ?? l.reason } : l)))
   const remove = (id: string) => setLines((ls) => ls.flatMap((l) => (l.productId !== id ? [l] : l.modelWeight ? [{ ...l, weight: 0, reason: l.reason ?? 'Not needed' }] : [])))
   const add = (id: string) => setLines((ls) => [...ls, { productId: id, modelWeight: 0, weight: 0 }])
@@ -138,14 +143,24 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
           <DialogTitle>{step === 'plan' ? 'Model portfolio plan' : 'Proposal'}</DialogTitle>
           <DialogDescription>
             {step === 'plan'
-              ? `Step 1 of 2. For ${client.name}: the model for their risk profile. Any change from it goes to the Investment Committee.`
+              ? `Step 1 of 2. For ${client.name}: built from their goals and risk profile. Any change from it goes to the Investment Committee.`
               : `Step 2 of 2. Today’s portfolio against the plan, and every action to get there. ${first} reviews and accepts with an OTP.`}
           </DialogDescription>
         </DialogHeader>
         {step === 'proposal' ? (
           <ProposalReview
             ctx={ctx}
-            draft={{ modelId, goalId: goalId === 'none' ? undefined : goalId, lines, lumpsum, sip, note: note.trim(), differences: diffs }}
+            draft={{
+              modelId,
+              goalId: selectedGoals.length === 1 ? selectedGoals[0].id : undefined,
+              goalIds: selectedGoals.length ? selectedGoals.map((g) => g.id) : undefined,
+              blend: blend.goals.length ? blend.goals.map((b) => ({ goalId: b.goalId, modelId: b.model.id, weight: +b.weight.toFixed(4) })) : undefined,
+              lines,
+              lumpsum,
+              sip,
+              note: note.trim(),
+              differences: diffs,
+            }}
             planIc={ic}
             goals={goals}
             onBack={() => setStep('plan')}
@@ -154,38 +169,19 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
         ) : (
 
         <form onSubmit={submit} className="space-y-4" noValidate>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Model</Label>
-              <Select value={modelId} onValueChange={pickModel}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {modelList().map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name} · {m.horizon}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          <div className="space-y-2">
+            <h3 className="text-sm font-medium">Goals the plan is for</h3>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Goals the plan is for">
+              {goals.map((g) => (
+                <GoalChip key={g.id} on={goalIds.includes(g.id)} onClick={() => toggleGoal(g.id)}>
+                  {g.name}
+                </GoalChip>
+              ))}
+              <GoalChip on={goalIds.length === 0} onClick={() => pickGoals([])}>
+                No specific goal
+              </GoalChip>
             </div>
-            <div className="space-y-1.5">
-              <Label>For a goal</Label>
-              <Select value={goalId} onValueChange={setGoalId}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No particular goal</SelectItem>
-                  {goals.map((g) => (
-                    <SelectItem key={g.id} value={g.id}>
-                      {g.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <BlendTable blend={blend} fallbackName={modelById(defaultModelFor(client).id)?.name ?? 'the model'} />
           </div>
 
           <div className="space-y-2">
@@ -338,5 +334,81 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip, initial
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function GoalChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      onClick={onClick}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        on ? 'border-primary bg-brand-100 text-brand-800' : 'bg-card text-muted-foreground hover:bg-muted',
+      )}
+    >
+      <span className={cn('flex size-3.5 items-center justify-center rounded-sm border', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>{on && <Check className="size-3" />}</span>
+      {children}
+    </button>
+  )
+}
+
+/** How the plan is built: each goal's horizon, equity cap, model and weight, and the combined mix */
+function BlendTable({ blend, fallbackName }: { blend: GoalBlend; fallbackName: string }) {
+  const { equity, debt, gold } = blend.mix
+  const mixLine = (
+    <div className="space-y-1">
+      <SleeveBar equity={equity} debt={debt} gold={gold} />
+      <p className="text-xs text-muted-foreground tabular-nums">
+        Equity {equity}% · Debt &amp; liquidity {debt}% · Gold {gold}%
+      </p>
+    </div>
+  )
+  if (!blend.goals.length)
+    return (
+      <div className="space-y-2 rounded-lg border p-3">
+        <p className="text-xs text-muted-foreground">
+          No goal selected, so the plan is <span className="font-medium text-foreground">{fallbackName}</span>, the model for their risk profile.
+        </p>
+        {mixLine}
+      </div>
+    )
+  return (
+    <div className="space-y-2">
+      <h4 className="text-xs font-medium text-muted-foreground">How the portfolio is built</h4>
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full min-w-[560px] text-sm">
+          <thead className="bg-muted/50 text-xs text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2 text-left font-medium">Goal</th>
+              <th className="px-3 py-2 text-left font-medium">Horizon</th>
+              <th className="px-3 py-2 text-right font-medium">Equity cap</th>
+              <th className="px-3 py-2 text-left font-medium">Model used</th>
+              <th className="px-3 py-2 text-right font-medium">Factor</th>
+              <th className="px-3 py-2 text-right font-medium">Weight</th>
+            </tr>
+          </thead>
+          <tbody>
+            {blend.goals.map((b) => (
+              <tr key={b.goalId} className="border-t">
+                <td className="px-3 py-1.5">{b.goal.name}</td>
+                <td className="px-3 py-1.5 whitespace-nowrap">{b.months < 1 ? 'Due now' : formatYearsMonths(b.months)}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{b.equityCap}%</td>
+                <td className="px-3 py-1.5">
+                  {b.model.name}
+                  <span className="block text-xs text-muted-foreground tabular-nums">{b.modelEquity}% equity</span>
+                </td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{b.factor.toFixed(2)}</td>
+                <td className="px-3 py-1.5 text-right font-medium tabular-nums">{(b.weight * 100).toFixed(1)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {mixLine}
+      <p className="text-xs text-muted-foreground">Each goal uses the riskiest model its horizon and their risk profile allow; goals count by priority (retirement and education 1.5, home 1.25, wealth and wedding 1, emergency 0.75). You can’t change the models, only the fund weights below.</p>
+    </div>
   )
 }

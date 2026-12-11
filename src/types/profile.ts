@@ -36,6 +36,8 @@ export interface ClientProfile {
   occupation: (typeof OCCUPATIONS)[number]
   /** Wedding anniversary as MM-DD; only the RM sees it */
   anniversary?: string
+  /** Year they married, when the RM knows it (1950 to this year); goes with `anniversary` */
+  anniversaryYear?: number
   address: { line1: string; city: string; pincode: string }
   residency: 'Resident Indian' | 'NRI'
   fatca: 'Declared' | 'Not declared'

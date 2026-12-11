@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { addMonths, endOfQuarter, format, parseISO, startOfQuarter } from 'date-fns'
 import { Download, FileBarChart, FileText, Loader2, Mail, Plus, Printer, Smartphone, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { deleteReport, logStatement, profileOf, reportsOf, saveReport, statementLogOf, updateReport } from '@/api/customers'
+import { deleteReport, householdOf, logStatement, profileOf, reportsOf, saveReport, statementLogOf, updateReport } from '@/api/customers'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -255,7 +255,7 @@ function ReportBuilder({ ctx, onClose }: { ctx: ClientCtx; onClose: (r?: Portfol
             <legend className="text-sm font-medium">Type</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {(Object.keys(REPORT_TYPES) as ReportType[]).map((t) => {
-                const disabled = t === 'family-review' && !client.householdId
+                const disabled = t === 'family-review' && !householdOf(client)
                 return (
                   <button
                     key={t}
