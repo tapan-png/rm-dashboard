@@ -3,7 +3,7 @@
  * RM is the one being built; CMS is a placeholder until it is designed.
  */
 export interface DashboardDef {
-  id: 'rm' | 'performance' | 'cms'
+  id: 'rm' | 'cms'
   name: string
   description: string
   /** Where switching to it lands */
@@ -12,7 +12,6 @@ export interface DashboardDef {
 
 export const DASHBOARDS: DashboardDef[] = [
   { id: 'rm', name: 'RM Dashboard', description: 'Clients, calendar, research and tools', home: '/' },
-  { id: 'performance', name: 'RM Performance', description: 'Not designed yet', home: '/performance' },
   { id: 'cms', name: 'CMS Dashboard', description: 'Not designed yet', home: '/cms' },
 ]
 
