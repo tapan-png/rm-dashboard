@@ -5,6 +5,7 @@
 import { addDays, addYears, format, subDays, subHours } from 'date-fns'
 import { CLIENTS } from '@/mocks/clients'
 import { PRODUCTS, seeded } from '@/mocks/products'
+import { catalogProduct } from '@/mocks/catalog'
 import type { Client, RiskProfile } from '@/types/client'
 import { toClientModel } from '@/lib/allocateEngine'
 import { MASTER_MODELS, PROFILE, UNIVERSE } from '@/mocks/allocate'
@@ -14,7 +15,7 @@ const TODAY = new Date(2026, 11, 9, 9, 30)
 const ymd = (d: Date) => format(d, 'yyyy-MM-dd')
 const iso = (d: Date) => d.toISOString()
 const roundTo = (n: number, step: number) => Math.round(n / step) * step
-const name = (id: string) => PRODUCTS.find((p) => p.id === id)?.name ?? id
+const name = (id: string) => catalogProduct(id)?.name ?? id
 
 /* ---------- Model portfolios ---------- */
 

@@ -417,7 +417,7 @@ export function ScoreSection({ s }: { s: Security }) {
         </ul>
         <p className="mt-4 text-xs text-muted-foreground">
           Weighted factors {weighted.toFixed(0)}/100, scaled to {s.score}
-          {s.productId ? ' with the house view on Billions shelf products taken into account' : ''}. Rank {s.rank} of {peers.length}; {s.rating} star{s.rating === 1 ? '' : 's'}.
+          {s.productId ? ' with the house view on Billions’ own products taken into account' : ''}. Rank {s.rank} of {peers.length}; {s.rating} star{s.rating === 1 ? '' : 's'}.
         </p>
       </Panel>
 

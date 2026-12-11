@@ -35,7 +35,7 @@ export function ResearchOverview() {
       total: all.length,
       categories: cats.size,
       picks: all.filter((s) => s.recommended).length,
-      shelf: all.filter((s) => s.productId).length,
+      investable: all.filter((s) => s.assetType === 'mf' || s.productId).length,
       // Biggest climbers among the calls we like
       movers: all
         .filter((s) => s.prevRank !== undefined && (s.action === 'Buy' || s.action === 'Accumulate'))
@@ -67,7 +67,7 @@ export function ResearchOverview() {
             <KpiCard label="Securities covered" value={stats ? formatNumber(stats.total) : ''} sub="Across 9 asset types" loading={!stats} />
             <KpiCard label="Categories" value={stats?.categories ?? ''} sub="Each ranked on its own" loading={!stats} />
             <KpiCard label="Billions picks" value={stats?.picks ?? ''} sub="Buy or Accumulate, top of category" loading={!stats} />
-            <KpiCard label="On the Billions shelf" value={stats?.shelf ?? ''} sub="Investable from the app" loading={!stats} />
+            <KpiCard label="Investable on Billions" value={stats?.investable ?? ''} sub="Every mutual fund, plus our SIFs, PMS and AIFs" loading={!stats} />
           </div>
 
           <section aria-labelledby="types-h">

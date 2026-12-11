@@ -1,12 +1,11 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, Check, Plus, Smartphone, TriangleAlert, X } from 'lucide-react'
+import { ArrowRight, Check, Smartphone, TriangleAlert, X } from 'lucide-react'
 import { defaultModelFor, goalBlendFor, goalsOf, modelById, preferencesOf } from '@/api/customers'
 import { preferenceConflicts } from './preferences'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/hooks/useAuth'
 import { formatCompactINR, formatINR, formatYearsMonths } from '@/lib/format'
@@ -14,7 +13,8 @@ import { SleeveBar } from '@/features/allocate/bits'
 import type { GoalBlend } from '@/lib/goalBlend'
 import { cn } from '@/lib/utils'
 import { productName } from '@/mocks/engagement'
-import { PRODUCTS } from '@/mocks/products'
+import { CATALOG, catalogProduct } from '@/mocks/catalog'
+import { ProductPicker } from '@/components/shared/ProductPicker'
 import { ROLES } from '@/lib/roles'
 import type { ProposalLine } from '@/types/engagement'
 import type { UserRole } from '@/types/user'
@@ -24,7 +24,8 @@ import type { ClientCtx } from './Client360'
 /** Moves bigger than this are called out for the Investment Committee, percentage points */
 const MAX_SHIFT = 10
 
-const FUND_POOL = PRODUCTS.filter((p) => (p.type === 'mf' || p.type === 'sif') && p.houseView !== 'negative')
+// Any mutual fund in the market, or a Billions SIF, can be added
+const FUND_POOL = CATALOG.filter((p) => (p.type === 'mf' || p.type === 'sif') && p.houseView !== 'negative')
 
 /** The blended model's funds, as untouched plan lines */
 const linesFor = (b: GoalBlend): ProposalLine[] => b.funds.map((f) => ({ productId: f.productId, modelWeight: f.weight, weight: f.weight }))
@@ -38,7 +39,7 @@ function differencesOf(lines: ProposalLine[]): string[] {
   if (added.length) out.push(`Adds ${added.map((l) => productName(l.productId)).join(', ')}`)
   for (const l of lines) {
     if (l.modelWeight > 0 && l.weight > 0 && l.weight !== l.modelWeight) {
-      const p = PRODUCTS.find((x) => x.id === l.productId)
+      const p = catalogProduct(l.productId)
       out.push(`${l.weight > l.modelWeight ? 'More' : 'Less'} in ${p?.type === 'sif' ? 'the SIF' : (p?.category.toLowerCase() ?? 'one fund')}`)
     }
   }
@@ -90,7 +91,7 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip }: { ctx
   // Funds that go against what the client wants kept out
   const prefs = preferencesOf(client.id)
   const conflictsOf = (id: string) => {
-    const p = PRODUCTS.find((x) => x.id === id)
+    const p = catalogProduct(id)
     return p ? preferenceConflicts(p, prefs) : []
   }
   const against = lines.filter((l) => l.weight > 0 && conflictsOf(l.productId).length > 0)
@@ -248,19 +249,7 @@ export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip }: { ctx
                 <tfoot>
                   <tr className="border-t bg-muted/30">
                     <td className="px-3 py-2">
-                      <Select value="" onValueChange={add}>
-                          <SelectTrigger size="sm" className="w-56">
-                            <Plus />
-                            <SelectValue placeholder="Add a fund" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {FUND_POOL.filter((p) => !lines.some((l) => l.productId === p.id)).map((p) => (
-                              <SelectItem key={p.id} value={p.id}>
-                                {p.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                      </Select>
+                      <ProductPicker products={FUND_POOL.filter((p) => !lines.some((l) => l.productId === p.id))} onChange={add} placeholder="Add a fund" ariaLabel="Add a fund" className="h-8 w-64" />
                     </td>
                     <td />
                     <td className={cn('px-3 py-2 text-right font-medium tabular-nums', total !== 100 && 'text-destructive')}>{total}%</td>

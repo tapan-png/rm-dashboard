@@ -1,4 +1,4 @@
-import { BadgeCheck, Star, Store } from 'lucide-react'
+import { BadgeCheck, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { ResearchAction, Security } from '@/types/research'
 
@@ -78,21 +78,15 @@ export function ReturnCell({ value, benchmark }: { value: number | null; benchma
   )
 }
 
-/** "Billions pick" and "On Billions shelf" markers */
+/** The "Billions pick" marker */
 export function BillionsBadges({ s, compact }: { s: Pick<Security, 'recommended' | 'productId'>; compact?: boolean }) {
-  if (!s.recommended && !s.productId) return null
+  if (!s.recommended) return null
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       {s.recommended && (
         <span className="inline-flex items-center gap-1 rounded-full bg-brand-1000 px-2 py-px text-xs font-medium text-primary-foreground" title="On Billions’ recommended list for this category">
           <BadgeCheck className="size-3" aria-hidden />
           {compact ? 'Pick' : 'Billions pick'}
-        </span>
-      )}
-      {s.productId && (
-        <span className="inline-flex items-center gap-1 rounded-full border border-brand-300 px-2 py-px text-xs text-brand-900" title="Available to invest on the Billions app">
-          <Store className="size-3" aria-hidden />
-          {compact ? 'Shelf' : 'On Billions shelf'}
         </span>
       )}
     </span>

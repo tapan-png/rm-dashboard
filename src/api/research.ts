@@ -4,7 +4,7 @@
  * scoring (src/mocks/marketUniverse.ts); other pages only use these exports.
  */
 import { FACTOR_DEFS, MARKET_BOND_METRICS, MARKET_STOCK_METRICS, MARKET_UNIVERSE as UNIVERSE } from '@/mocks/marketUniverse'
-import { PRODUCTS } from '@/mocks/products'
+import { catalogProduct } from '@/mocks/catalog'
 import type { Product } from '@/types/product'
 import type { AssetType, BondMetrics, Security, StockMetrics } from '@/types/research'
 
@@ -47,5 +47,8 @@ export const securityForProduct = (productId: string): Security | undefined => U
 export const stockMetricsOf = (id: string): StockMetrics | undefined => MARKET_STOCK_METRICS[id]
 export const bondMetricsOf = (id: string): BondMetrics | undefined => MARKET_BOND_METRICS[id]
 
-/** The Billions shelf product behind a security, when it is on the shelf */
-export const shelfProductOf = (s: Pick<Security, 'productId'>): Product | undefined => (s.productId ? PRODUCTS.find((p) => p.id === s.productId) : undefined)
+/**
+ * The product to invest in for a security: every mutual fund in the market,
+ * plus the SIFs, PMS and AIFs Billions distributes.
+ */
+export const shelfProductOf = (s: Pick<Security, 'productId'> & Partial<Pick<Security, 'id' | 'assetType'>>): Product | undefined => catalogProduct(s.productId ?? (s.assetType === 'mf' ? s.id : undefined))

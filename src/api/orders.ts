@@ -2,7 +2,7 @@ import { addDays, endOfMonth, format, isAfter, parseISO, setDate, startOfDay, st
 import { CLIENTS } from '@/mocks/clients'
 import { MOCK_BATCHES, MOCK_ORDERS } from '@/mocks/orders'
 import { HOLDINGS } from '@/mocks/portfolio'
-import { PRODUCTS } from '@/mocks/products'
+import { catalogProduct } from '@/mocks/catalog'
 import { SIPS } from '@/mocks/sips'
 import type { Client } from '@/types/client'
 import type { Product } from '@/types/product'
@@ -136,7 +136,7 @@ export async function cancelOrder(id: string): Promise<void> {
 /* ---------- Lookups ---------- */
 
 export const clientById = (id: string): Client | undefined => CLIENTS.find((c) => c.id === id)
-export const productById = (id: string): Product | undefined => PRODUCTS.find((p) => p.id === id)
+export const productById = (id: string): Product | undefined => catalogProduct(id)
 
 /* ---------- SIPs ---------- */
 

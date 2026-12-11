@@ -3,10 +3,10 @@
  * load, move to Billions' ARN, add more, or hold. One set of rules, used by the
  * Analysis tab and by the proposal's actions so both say the same thing.
  */
+import { CATALOG, catalogProduct, researchOf } from '@/mocks/catalog'
 import { addMonths, format, parseISO } from 'date-fns'
 import { formatCompactINR } from '@/lib/format'
 import { DEBT_CATEGORIES } from '@/mocks/portfolio'
-import { PRODUCTS } from '@/mocks/products'
 import type { PortfolioHolding } from '@/types/portfolio'
 import type { Product } from '@/types/product'
 import { holdingDetail } from './holdingDetail'
@@ -41,14 +41,19 @@ export interface FundAction {
 }
 
 const LAG = 3
-const productOf = (id?: string) => (id ? PRODUCTS.find((p) => p.id === id) : undefined)
+const productOf = (id?: string) => catalogProduct(id)
 
-/** A better fund of the same kind on the shelf: house view not negative, best 3-year record */
+/**
+ * A better fund of the same kind: one in their plan if there is one, else
+ * research's best-ranked Billions pick in the category (any fund in the market).
+ */
 export function betterFund(p: Product, prefer: string[] = []): Product | undefined {
-  const same = PRODUCTS.filter((x) => x.id !== p.id && x.type === p.type && x.category === p.category && x.houseView !== 'negative')
+  const same = CATALOG.filter((x) => x.id !== p.id && x.type === p.type && x.category === p.category && x.houseView !== 'negative')
   const inPlan = same.find((x) => prefer.includes(x.id))
   if (inPlan) return inPlan
-  const best = [...same].sort((a, b) => (b.returns.y3 ?? 0) - (a.returns.y3 ?? 0))[0]
+  const rank = (x: Product) => researchOf(x.id)?.rank ?? 999
+  const picks = same.filter((x) => researchOf(x.id)?.recommended)
+  const best = [...(picks.length ? picks : same)].sort((a, b) => rank(a) - rank(b) || (b.returns.y3 ?? 0) - (a.returns.y3 ?? 0))[0]
   if (best) return best
   // Nothing in the same category: the plan's largest fund of the same kind of money
   const debt = DEBT_CATEGORIES.has(p.category)
@@ -78,7 +83,7 @@ export function fundActionFor(h: PortfolioHolding, now: Date, plan: string[] = [
     if (h.source === 'billions') {
       const to = betterFund(p, plan)
       if (to) return { ...base, kind: 'switch', to, gap, reason: `${why}. Switch to ${to.name}${to.returns.y3 ? ` (${to.returns.y3.toFixed(1)}% a year over 3 years)` : ''}. ${taxText}.` }
-      return { ...base, kind: 'redeem', gap, reason: `${why}, and there’s no better fund like it on the shelf. Redeem and put the money into the plan. ${taxText}.` }
+      return { ...base, kind: 'redeem', gap, reason: `${why}, and there’s no better fund like it in the market. Redeem and put the money into the plan. ${taxText}.` }
     }
   }
   if (h.source !== 'billions' && h.plan === 'regular' && h.distributor)

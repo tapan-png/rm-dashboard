@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { BadgeCheck, Search, SearchX, Store, Trophy, X } from 'lucide-react'
+import { BadgeCheck, Search, SearchX, Trophy, X } from 'lucide-react'
 import { getSecurities } from '@/api/research'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -44,7 +44,6 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
   const rating = params.get('rating') ?? 'all'
   const action = params.get('action') ?? 'all'
   const onlyPicks = params.get('picks') === '1'
-  const onlyShelf = params.get('shelf') === '1'
   const onlyTop = params.get('top') === '1'
 
   const set = (key: string, value: string | null) => {
@@ -54,7 +53,7 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
     setParams(next, { replace: true })
   }
   const clearFilters = () => setParams(cat === categories[0]?.name ? {} : { cat }, { replace: true })
-  const filtered = !!(q || rating !== 'all' || action !== 'all' || onlyPicks || onlyShelf || onlyTop)
+  const filtered = !!(q || rating !== 'all' || action !== 'all' || onlyPicks || onlyTop)
 
   const inCat = useMemo(() => (all ?? []).filter((s) => s.category === cat).sort((a, b) => a.rank - b.rank), [all, cat])
   const rows = useMemo(() => {
@@ -64,11 +63,10 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
       if (rating !== 'all' && s.rating < +rating) return false
       if (action !== 'all' && s.action !== action) return false
       if (onlyPicks && !s.recommended) return false
-      if (onlyShelf && !s.productId) return false
       if (onlyTop && s.rank > 20) return false
       return true
     })
-  }, [inCat, q, rating, action, onlyPicks, onlyShelf, onlyTop])
+  }, [inCat, q, rating, action, onlyPicks, onlyTop])
 
   const picks = inCat.filter((s) => s.recommended).slice(0, 5)
   const lead = inCat[0]
@@ -204,7 +202,6 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
             </Select>
             <FilterToggle on={onlyTop} onClick={() => set('top', onlyTop ? null : '1')} icon={<Trophy />} label="Top 20 only" />
             <FilterToggle on={onlyPicks} onClick={() => set('picks', onlyPicks ? null : '1')} icon={<BadgeCheck />} label="Billions picks" />
-            <FilterToggle on={onlyShelf} onClick={() => set('shelf', onlyShelf ? null : '1')} icon={<Store />} label="On Billions shelf" />
             {filtered && (
               <Button variant="ghost" size="sm" onClick={clearFilters}>
                 <X />
@@ -223,7 +220,7 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
               <SearchX className="size-6 text-muted-foreground" aria-hidden />
               <p className="text-sm font-medium">Nothing matches these filters</p>
               <p className="text-sm text-muted-foreground">
-                {onlyShelf ? `None of the ${page.noun} in ${cat.toLowerCase()} are on the Billions shelf yet.` : 'Try a wider rating, another call, or clear the search.'}
+                Try a wider rating, another call, or clear the search.
               </p>
               <Button variant="outline" size="sm" onClick={clearFilters}>
                 Clear filters

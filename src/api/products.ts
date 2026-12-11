@@ -1,4 +1,4 @@
-import { PRODUCTS } from '@/mocks/products'
+import { CATALOG as PRODUCTS } from '@/mocks/catalog'
 import type { Product, ProductType } from '@/types/product'
 
 const delay = () => new Promise((r) => setTimeout(r, 200 + Math.random() * 200))

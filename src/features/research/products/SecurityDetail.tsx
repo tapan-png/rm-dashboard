@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Lightbulb, Scale, SearchX, Send, ShoppingCart } from 'lucide-react'
 import { toast } from 'sonner'
-import { getSecurity, peersOf } from '@/api/research'
+import { getSecurity, peersOf, shelfProductOf } from '@/api/research'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -88,12 +88,14 @@ function Loaded({ s, tab, setTab }: { s: Security; tab: TabId; setTab: (t: TabId
   const page = pageFor(s)
   const peers = peersOf(s)
   const points = useMemo(() => talkingPoints(s), [s])
-  // Compare needs shelf products: this one, plus the best other shelf product in the same category (or type)
+  // Investable: every mutual fund, plus the SIFs, PMS and AIFs Billions distributes
+  const investId = shelfProductOf(s)?.id
+  // Compare with the best other investable fund in the same category
   const compareWith = useMemo(() => {
-    if (!s.productId) return null
-    const sameCat = peers.find((p) => p.productId && p.id !== s.id)
-    return sameCat?.productId ?? null
-  }, [s, peers])
+    if (!investId) return null
+    const other = peers.find((p) => p.id !== s.id && shelfProductOf(p))
+    return other ? (shelfProductOf(other)?.id ?? null) : null
+  }, [s, peers, investId])
 
   const share = async () => {
     const text = [
@@ -129,25 +131,25 @@ function Loaded({ s, tab, setTab }: { s: Security; tab: TabId; setTab: (t: TabId
           <BillionsBadges s={s} />
         </div>
         <div className="flex flex-wrap gap-2">
-          {s.productId ? (
+          {investId ? (
             <Button asChild>
-              <Link to={`/orders/bulk?product=${s.productId}`}>
+              <Link to={`/orders/bulk?product=${investId}`}>
                 <ShoppingCart />
                 Invest for a client
               </Link>
             </Button>
           ) : (
-            <Disabled reason="Only Billions shelf products can be invested from the dashboard" icon={<ShoppingCart />} label="Invest for a client" primary />
+            <Disabled reason="Billions doesn’t distribute this one yet; only mutual funds and empanelled SIFs, PMS and AIFs can be invested" icon={<ShoppingCart />} label="Invest for a client" primary />
           )}
-          {s.productId ? (
+          {investId ? (
             <Button asChild variant="outline">
-              <Link to={`/tools/compare?ids=${[s.productId, compareWith].filter(Boolean).join(',')}`}>
+              <Link to={`/tools/compare?ids=${[investId, compareWith].filter(Boolean).join(',')}`}>
                 <Scale />
                 Compare
               </Link>
             </Button>
           ) : (
-            <Disabled reason="Compare works with Billions shelf products" icon={<Scale />} label="Compare" />
+            <Disabled reason="Compare works with funds and strategies you can invest in" icon={<Scale />} label="Compare" />
           )}
           <Button variant="outline" onClick={share}>
             <Send />

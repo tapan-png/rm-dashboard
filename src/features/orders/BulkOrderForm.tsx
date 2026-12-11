@@ -10,16 +10,18 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { checkClient, type ClientCheck } from '@/features/actions/suitability'
 import { CLIENTS } from '@/mocks/clients'
 import { PRODUCTS } from '@/mocks/products'
+import { CATALOG, catalogProduct } from '@/mocks/catalog'
+import { ProductPicker } from '@/components/shared/ProductPicker'
 import { formatCompactINR, formatINR, formatNumber, ordinal } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { RISK_PROFILE_LABEL, type Client, type RiskProfile, type Segment } from '@/types/client'
-import { PRODUCT_TYPE_LABEL, type Product, type ProductType } from '@/types/product'
+import { PRODUCT_TYPE_LABEL, type Product } from '@/types/product'
 import { APPROVAL_DAYS, ORDER_TYPE_LABEL } from '@/types/order'
 
 type BulkType = 'lumpsum' | 'sip' | 'stp' | 'swp' | 'switch' | 'interest'
@@ -34,7 +36,6 @@ const INTO: BulkType[] = ['switch', 'stp']
 type AmountMode = 'same' | 'pct' | 'holding' | 'each'
 
 const STEPS = ['Clients', 'What to send', 'Amounts', 'Review and send']
-const TYPE_ORDER: ProductType[] = ['mf', 'sif', 'pms', 'private', 'cat3']
 /** Types that need a set number of monthly runs; SIPs may also run until cancelled */
 const NEEDS_INSTALMENTS: BulkType[] = ['stp', 'swp']
 const MAX_INSTALMENTS = 360
@@ -45,7 +46,7 @@ const VIEW_TONE = { positive: 'bg-success-muted text-positive-900', neutral: 'bg
 /** Order types each product allows. PMS and AIFs can't be bought from the app, so they get an interest check. */
 const typesFor = (p: Product): BulkType[] => (p.type === 'mf' ? ['lumpsum', 'sip', 'stp', 'swp', 'switch'] : p.type === 'sif' ? ['lumpsum'] : ['interest'])
 
-const product = (id: string) => PRODUCTS.find((p) => p.id === id)
+const product = (id: string) => catalogProduct(id)
 
 /** Smallest amount allowed per client (a month for SIPs, STPs and SWPs) */
 const minFor = (p: Product, t: BulkType) => (t === 'sip' ? (p.minSip ?? 500) : t === 'stp' || t === 'swp' ? 1000 : p.minInvestment)
@@ -397,23 +398,7 @@ function StepProduct({
       )}
       <div className="max-w-2xl space-y-1.5">
         <Label>{type === 'switch' ? 'Switch out of' : type === 'stp' ? 'Transfer from' : type === 'swp' ? 'Withdraw from' : 'Product'}</Label>
-        <Select value={p?.id ?? ''} onValueChange={onProduct}>
-          <SelectTrigger className="w-full" aria-label="Product">
-            <SelectValue placeholder="Pick a fund or strategy" />
-          </SelectTrigger>
-          <SelectContent className="max-h-80">
-            {TYPE_ORDER.map((t) => (
-              <SelectGroup key={t}>
-                <SelectLabel>{PRODUCT_TYPE_LABEL[t].long}</SelectLabel>
-                {PRODUCTS.filter((x) => x.type === t).map((x) => (
-                  <SelectItem key={x.id} value={x.id}>
-                    {x.name}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            ))}
-          </SelectContent>
-        </Select>
+        <ProductPicker products={CATALOG} value={p?.id} onChange={onProduct} placeholder="Search all mutual funds, SIFs, PMS and AIFs" />
         {p && (
           <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <Badge className={cn('text-xs', VIEW_TONE[p.houseView])}>House view: {p.houseView}</Badge>
@@ -453,23 +438,9 @@ function StepProduct({
       {p && INTO.includes(type) && (
         <div className="max-w-2xl space-y-1.5">
           <Label>{type === 'stp' ? 'Transfer into (same fund house)' : 'Switch into'}</Label>
-          <Select value={to?.id ?? ''} onValueChange={onTo}>
-            <SelectTrigger className="w-full" aria-label="Switch into">
-              <SelectValue placeholder="Pick the fund to move into" />
-            </SelectTrigger>
-            <SelectContent className="max-h-80">
-              {PRODUCTS.filter((x) => x.type === 'mf' && x.id !== p.id && (type !== 'stp' || x.house === p.house))
-                .sort((a, b) => Number(b.house === p.house) - Number(a.house === p.house))
-                .map((x) => (
-                  <SelectItem key={x.id} value={x.id}>
-                    {x.name}
-                    {x.house === p.house ? ' · same fund house' : ''}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-          {type === 'stp' && PRODUCTS.filter((x) => x.type === 'mf' && x.id !== p.id && x.house === p.house).length === 0 && (
-            <p className="text-xs text-caution-1000">{p.house} has no other fund on the shelf to transfer into.</p>
+          <ProductPicker products={CATALOG.filter((x) => x.type === 'mf' && x.id !== p.id && (type !== 'stp' || x.house === p.house))} value={to?.id} onChange={onTo} placeholder={type === 'stp' ? `Search ${p.house} funds` : 'Search the fund to move into'} ariaLabel="Switch into" />
+          {type === 'stp' && CATALOG.filter((x) => x.type === 'mf' && x.id !== p.id && x.house === p.house).length === 0 && (
+            <p className="text-xs text-caution-1000">{p.house} has no other fund to transfer into.</p>
           )}
           {type === 'switch' && to && to.house !== p.house && (
             <p className="flex gap-1.5 text-xs text-caution-1000">
