@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { NavNode, NavSection } from '@/types/navigation'
 import { CALCULATORS } from '@/features/tools/calculators/registry'
+import { securityById } from '@/api/research'
 import { CLIENTS } from '@/mocks/clients'
 import { ORG_CUSTOMERS } from '@/mocks/team'
 
@@ -20,9 +21,13 @@ import { ORG_CUSTOMERS } from '@/mocks/team'
 const PRODUCTS = [
   { id: 'mf', title: 'Mutual Funds', short: 'MF', noun: 'mutual funds' },
   { id: 'sif', title: 'Specialised Investment Funds', short: 'SIF', noun: 'SIF strategies' },
+  { id: 'stocks', title: 'Stocks', short: 'Stocks', noun: 'listed stocks' },
   { id: 'pms', title: 'Portfolio Management Services', short: 'PMS', noun: 'PMS strategies' },
   { id: 'private-funds', title: 'Private Funds', short: 'Private Funds', noun: 'private funds' },
   { id: 'cat-iii', title: 'Category III AIFs', short: 'Cat III Funds', noun: 'Category III AIFs' },
+  { id: 'bonds', title: 'Bonds', short: 'Bonds', noun: 'bonds' },
+  { id: 'gold', title: 'Gold & Silver', short: 'Gold', noun: 'gold and silver products' },
+  { id: 'us-stocks', title: 'US Stocks & ETFs', short: 'US Stocks', noun: 'US stocks and ETFs' },
 ] as const
 
 const RESEARCH_PRODUCT_DETAILS: Record<(typeof PRODUCTS)[number]['id'], string[]> = {
@@ -51,6 +56,10 @@ const RESEARCH_PRODUCT_DETAILS: Record<(typeof PRODUCTS)[number]['id'], string[]
     'Returns, volatility and drawdowns against benchmark',
     'Fees, lock-in and exit load',
   ],
+  stocks: ['Nifty 100 and a mid cap sample by sector', 'Quality, growth, valuation and momentum scores', 'Fundamentals and technicals'],
+  bonds: ['G-secs, SDLs, PSU and corporate bonds', 'Yield, rating, maturity and duration', 'Ranked by yield, credit and liquidity'],
+  gold: ['Sovereign gold bonds, gold and silver ETFs', 'Tracking and cost against the metal price'],
+  'us-stocks': ['US stocks and ETFs through GIFT City', 'Returns in rupees against the S&P 500'],
 }
 
 const ONBOARDING_STEPS = 'Track each application: draft, submitted, under review, approved or rejected'
@@ -165,7 +174,7 @@ export const NAV_SECTIONS: NavSection[] = [
             path: '/research/products',
             overview: true,
             description: 'Research on every product you can offer.',
-            planned: ['Product catalog across MF, SIF, PMS, private funds and Cat III funds'],
+            planned: ['Product catalog across MF, SIF, stocks, PMS, private funds, Cat III funds, bonds, gold and US stocks'],
             children: PRODUCTS.map((p) => ({
               id: `research-${p.id}`,
               title: p.short,
@@ -174,6 +183,12 @@ export const NAV_SECTIONS: NavSection[] = [
               description: `Research on the ${p.noun} you can offer.`,
               planned: RESEARCH_PRODUCT_DETAILS[p.id],
             })),
+          },
+          {
+            id: 'research-resources',
+            title: 'Resources',
+            path: '/research/resources',
+            description: 'Reading, webinars, news, factsheets, research reports and training, to keep up and to share with clients.',
           },
         ],
       },
@@ -394,12 +409,22 @@ const SUB_PAGES: Record<string, (segment: string) => string | undefined> = {
   '/tools/calculators': (id) => CALCULATORS.find((c) => c.id === id)?.title,
 }
 
+const SECURITY_PATH = '/research/security/'
+/** Research product page slug for each asset type (AIFs split by SEBI category) */
+const RESEARCH_SLUG: Record<string, string> = { mf: 'mf', sif: 'sif', stocks: 'stocks', pms: 'pms', aif2: 'private-funds', aif3: 'cat-iii', bonds: 'bonds', gold: 'gold', global: 'us-stocks' }
+
 /** Finds the node for a route path, with its ancestors (module first). */
 export function findNavEntry(pathname: string): NavEntry | undefined {
   if (pathname === PROFILE_NODE.path) return { node: PROFILE_NODE, trail: [] }
   const all = flattenNav()
   const exact = all.find((e) => e.node.path === pathname)
   if (exact) return exact
+  // A security's research page sits under the product page that lists it
+  if (pathname.startsWith(SECURITY_PATH)) {
+    const sec = securityById(decodeURIComponent(pathname.slice(SECURITY_PATH.length)))
+    const page = sec && all.find((e) => e.node.id === `research-${RESEARCH_SLUG[sec.assetType === 'aif' ? (sec.aifCategory === 'II' ? 'aif2' : 'aif3') : sec.assetType]}`)
+    return sec && page ? { ...page, leaf: sec.name } : undefined
+  }
   const parent = all.find((e) => pathname.startsWith(e.node.path + '/') && SUB_PAGES[e.node.path])
   if (!parent) return undefined
   const leaf = SUB_PAGES[parent.node.path](pathname.slice(parent.node.path.length + 1))
@@ -409,6 +434,8 @@ export function findNavEntry(pathname: string): NavEntry | undefined {
 /** True when `pathname` is this node or one of its descendants. */
 export function isNodeActive(node: NavNode, pathname: string): boolean {
   if (node.path === pathname) return true
+  // A security's research page keeps Research › Products active
+  if (node.id === 'research-products' && pathname.startsWith(SECURITY_PATH)) return true
   // A page's own sub-pages (e.g. one calculator under Calculators) keep it active
   if (!node.children && node.path !== '/' && pathname.startsWith(node.path + '/')) return true
   return node.children?.some((c) => isNodeActive(c, pathname)) ?? false

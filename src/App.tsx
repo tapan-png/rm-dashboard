@@ -29,6 +29,11 @@ const LeaderboardPage = lazy(() => import('@/pages/LeaderboardPage').then((m) =>
 const InvestmentCommitteePage = lazy(() => import('@/pages/InvestmentCommitteePage').then((m) => ({ default: m.InvestmentCommitteePage })))
 const MfPortfolioPage = lazy(() => import('@/pages/MfPortfolioPage').then((m) => ({ default: m.MfPortfolioPage })))
 const SipsPage = lazy(() => import('@/pages/SipsPage').then((m) => ({ default: m.SipsPage })))
+const HouseViewPage = lazy(() => import('@/pages/HouseViewPage').then((m) => ({ default: m.HouseViewPage })))
+const ResourcesPage = lazy(() => import('@/pages/ResourcesPage').then((m) => ({ default: m.ResourcesPage })))
+const ResearchProductsPage = lazy(() => import('@/pages/ResearchProductsPage').then((m) => ({ default: m.ResearchProductsPage })))
+const ResearchProductPage = lazy(() => import('@/pages/ResearchProductPage').then((m) => ({ default: m.ResearchProductPage })))
+const ResearchSecurityPage = lazy(() => import('@/pages/ResearchSecurityPage').then((m) => ({ default: m.ResearchSecurityPage })))
 
 function PageSkeleton() {
   return (
@@ -48,6 +53,30 @@ function PageSkeleton() {
  */
 /** Pages that are built, by nav node id. Everything else is still a placeholder. */
 const BUILT_PAGES: Record<string, ReactNode> = {
+  'house-view': (
+    <Suspense fallback={<PageSkeleton />}>
+      <HouseViewPage />
+    </Suspense>
+  ),
+  'research-resources': (
+    <Suspense fallback={<PageSkeleton />}>
+      <ResourcesPage />
+    </Suspense>
+  ),
+  'research-products': (
+    <Suspense fallback={<PageSkeleton />}>
+      <ResearchProductsPage />
+    </Suspense>
+  ),
+  // One page per research product type; the slug matches the nav path /research/products/<slug>
+  ...Object.fromEntries(
+    ['mf', 'sif', 'stocks', 'pms', 'private-funds', 'cat-iii', 'bonds', 'gold', 'us-stocks'].map((slug) => [
+      `research-${slug}`,
+      <Suspense key={slug} fallback={<PageSkeleton />}>
+        <ResearchProductPage slug={slug} />
+      </Suspense>,
+    ]),
+  ),
   calendar: <CalendarPage />,
   calculators: <CalculatorsPage />,
   'orders-book': (
@@ -139,6 +168,14 @@ export default function App() {
             element={
               <Suspense fallback={<PageSkeleton />}>
                 <CalculatorPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/research/security/:securityId"
+            element={
+              <Suspense fallback={<PageSkeleton />}>
+                <ResearchSecurityPage />
               </Suspense>
             }
           />

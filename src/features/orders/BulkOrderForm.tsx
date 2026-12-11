@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ClipboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import { ArrowLeft, ArrowRight, Ban, Check, Info, Loader2, Search, Send, Smartphone, TriangleAlert, X } from 'lucide-react'
@@ -30,7 +30,8 @@ const FROM_HOLDING: BulkType[] = ['switch', 'stp', 'swp']
 const MONTHLY: BulkType[] = ['sip', 'stp', 'swp']
 /** Types that move money into a second fund */
 const INTO: BulkType[] = ['switch', 'stp']
-type AmountMode = 'same' | 'pct' | 'holding'
+/** 'each': the RM types every client's amount; the others are rules with optional per-row overrides */
+type AmountMode = 'same' | 'pct' | 'holding' | 'each'
 
 const STEPS = ['Clients', 'What to send', 'Amounts', 'Review and send']
 const TYPE_ORDER: ProductType[] = ['mf', 'sif', 'pms', 'private', 'cat3']
@@ -45,6 +46,19 @@ const VIEW_TONE = { positive: 'bg-success-muted text-positive-900', neutral: 'bg
 const typesFor = (p: Product): BulkType[] => (p.type === 'mf' ? ['lumpsum', 'sip', 'stp', 'swp', 'switch'] : p.type === 'sif' ? ['lumpsum'] : ['interest'])
 
 const product = (id: string) => PRODUCTS.find((p) => p.id === id)
+
+/** Smallest amount allowed per client (a month for SIPs, STPs and SWPs) */
+const minFor = (p: Product, t: BulkType) => (t === 'sip' ? (p.minSip ?? 500) : t === 'stp' || t === 'swp' ? 1000 : p.minInvestment)
+
+/** Why this client's amount won't do, or undefined when it's fine */
+function amountProblem(p: Product, t: BulkType, amount: number, holding: number): string | undefined {
+  if (FROM_HOLDING.includes(t) && holding <= 0) return 'Doesn’t hold this fund'
+  if (amount <= 0) return 'Enter an amount'
+  const min = minFor(p, t)
+  if (amount < min) return `Below the ${formatCompactINR(min)} minimum`
+  if (FROM_HOLDING.includes(t) && amount > holding) return `More than the ${formatCompactINR(holding)} held`
+  return undefined
+}
 
 /**
  * One product to many clients. Four steps: clients, then the product and
@@ -72,6 +86,8 @@ export function BulkOrderForm({
   const [same, setSame] = useState(0)
   const [pct, setPct] = useState(2)
   const [overrides, setOverrides] = useState<Record<string, number>>({})
+  /** Amounts typed in "Different for each client"; kept when the RM tries a rule and comes back */
+  const [each, setEach] = useState<Record<string, number>>({})
   const [sipDay, setSipDay] = useState(5)
   /** Kept as typed so the field can be cleared; parsed below */
   const [instalmentsText, setInstalmentsText] = useState(() => defaultInstalments(type))
@@ -90,6 +106,7 @@ export function BulkOrderForm({
     setToProductId('')
     // Clients already chosen (from the URL or an earlier visit to the Clients step) stay chosen
     setOverrides({})
+    setEach({})
     setMode('same')
     setSame(next.type === 'mf' ? 0 : next.minInvestment)
     setInstalmentsText(defaultInstalments(preferred(next)))
@@ -98,6 +115,7 @@ export function BulkOrderForm({
     setType(t)
     // Clients already chosen stay chosen; the review step re-runs each client's checks
     setOverrides({})
+    setEach({})
     setMode(FROM_HOLDING.includes(t) ? 'holding' : 'same')
     setPct(t === 'switch' ? 100 : t === 'stp' || t === 'swp' ? 5 : 2)
     if (!INTO.includes(t)) setToProductId('')
@@ -109,14 +127,20 @@ export function BulkOrderForm({
     if (mode === 'holding') return Math.round((holdingOf(c.id, productId) * pct) / 100 / 1000) * 1000
     return Math.round((c.aum * pct) / 100 / 1000) * 1000
   }
-  const amountOf = (c: Client) => overrides[c.id] ?? defaultAmount(c)
+  const amountOf = (c: Client) => (mode === 'each' ? (each[c.id] ?? 0) : (overrides[c.id] ?? defaultAmount(c)))
 
+  const changeMode = (m: AmountMode) => {
+    // Every client starts from what the previous rule gave them; amounts already typed (not blank) stay
+    if (m === 'each') setEach((e) => Object.fromEntries(chosen.map((c) => [c.id, e[c.id] || amountOf(c)])))
+    setMode(m)
+  }
+
+  const chosen = CLIENTS.filter((c) => selected.has(c.id))
   const monthly = MONTHLY.includes(type)
   const instalmentsError = monthly ? instalmentsProblem(instalmentsText, NEEDS_INSTALMENTS.includes(type)) : undefined
   /** Monthly runs, when set and valid */
   const instalments = monthly && !instalmentsError && instalmentsText.trim() ? Number(instalmentsText) : undefined
 
-  const chosen = CLIENTS.filter((c) => selected.has(c.id))
   const checks = new Map<string, ClientCheck>()
   if (p && (!INTO.includes(type) || to)) for (const c of chosen) checks.set(c.id, checkClient(c, p, amountOf(c), type, holdingOf(c.id, p.id), INTO.includes(type) ? to : undefined))
 
@@ -129,8 +153,17 @@ export function BulkOrderForm({
   const sendList = chosen.filter(isIn)
   const total = sendList.reduce((s, c) => s + amountOf(c), 0)
 
+  /** In "Different for each client" every typed amount must be valid; clients who don't hold the fund are left out at review */
+  const eachErrors =
+    p && mode === 'each' ? chosen.filter((c) => !(FROM_HOLDING.includes(type) && holdingOf(c.id, p.id) <= 0) && amountProblem(p, type, amountOf(c), holdingOf(c.id, p.id))).length : 0
   const canNext =
-    step === 0 ? selected.size > 0 : step === 1 ? !!p && (!INTO.includes(type) || !!to) : step === 2 ? chosen.every((c) => amountOf(c) > 0) && !instalmentsError : sendList.length > 0
+    step === 0
+      ? selected.size > 0
+      : step === 1
+        ? !!p && (!INTO.includes(type) || !!to)
+        : step === 2
+          ? (mode === 'each' ? eachErrors === 0 && chosen.some((c) => amountOf(c) > 0) : chosen.every((c) => amountOf(c) > 0)) && !instalmentsError
+          : sendList.length > 0
 
   const goNext = () => {
     if (step === 2) {
@@ -212,7 +245,7 @@ export function BulkOrderForm({
             type={type}
             clients={chosen}
             mode={mode}
-            setMode={setMode}
+            setMode={changeMode}
             same={same}
             setSame={setSame}
             pct={pct}
@@ -224,7 +257,9 @@ export function BulkOrderForm({
             instalmentsError={instalmentsError}
             instalments={instalments}
             amountOf={amountOf}
-            setOverride={(id, v) => setOverrides((o) => ({ ...o, [id]: v }))}
+            setAmount={(id, v) => (mode === 'each' ? setEach((e) => ({ ...e, [id]: v })) : setOverrides((o) => ({ ...o, [id]: v })))}
+            setEach={setEach}
+            eachErrors={eachErrors}
           />
         )}
         {step === 3 && p && (
@@ -629,19 +664,50 @@ function StepClients({
 
 /* ---------- Step 3 ---------- */
 
-function AmountInput({ value, onChange, label, className }: { value: number; onChange: (v: number) => void; label: string; className?: string }) {
+function AmountInput({
+  value,
+  onChange,
+  label,
+  className,
+  invalid,
+  describedBy,
+  disabled,
+  onPaste,
+}: {
+  value: number
+  onChange: (v: number) => void
+  label: string
+  className?: string
+  invalid?: boolean
+  describedBy?: string
+  disabled?: boolean
+  onPaste?: (e: ClipboardEvent<HTMLInputElement>) => void
+}) {
   return (
     <div className={cn('relative', className)}>
       <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">₹</span>
       <Input
         inputMode="numeric"
         aria-label={label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        disabled={disabled}
         className="pl-6 text-right tabular-nums"
         value={value ? formatNumber(value) : ''}
         onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, '')) || 0)}
+        onPaste={onPaste}
       />
     </div>
   )
+}
+
+/** Numbers from a pasted column (one per line, or tab-separated from a sheet). "₹1,00,000.50" reads as 100001. */
+function parsePastedAmounts(text: string): number[] {
+  return text
+    .split(/[\r\n\t]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => Math.round(Number(s.replace(/[^\d.]/g, '')) || 0))
 }
 
 function StepAmounts({
@@ -661,7 +727,9 @@ function StepAmounts({
   instalmentsError,
   instalments,
   amountOf,
-  setOverride,
+  setAmount,
+  setEach,
+  eachErrors,
 }: {
   product: Product
   type: BulkType
@@ -679,16 +747,51 @@ function StepAmounts({
   instalmentsError?: string
   instalments?: number
   amountOf: (c: Client) => number
-  setOverride: (id: string, v: number) => void
+  setAmount: (id: string, v: number) => void
+  setEach: (fn: (e: Record<string, number>) => Record<string, number>) => void
+  eachErrors: number
 }) {
   const monthly = MONTHLY.includes(type)
   const required = NEEDS_INSTALMENTS.includes(type)
+  const perClient = mode === 'each'
+  const held = (c: Client) => holdingOf(c.id, product.id)
+  /** Clients who can't take this order at all (e.g. a switch from a fund they don't hold); left out at review */
+  const cantTake = (c: Client) => FROM_HOLDING.includes(type) && held(c) <= 0
   /** STPs and SWPs can't move out more than the client holds */
-  const overHolding = (c: Client) => required && !!instalments && amountOf(c) * instalments > holdingOf(c.id, product.id)
+  const overHolding = (c: Client) => required && !!instalments && amountOf(c) * instalments > held(c)
   const overCount = clients.filter(overHolding).length
-  const modes: [AmountMode, string][] =
-    FROM_HOLDING.includes(type) ? [['holding', type === 'switch' ? '% of what they hold' : 'Monthly % of their holding'], ['same', 'Same amount for all']] : [['same', 'Same amount for all'], ['pct', '% of their assets']]
-  const min = type === 'sip' ? (product.minSip ?? 500) : type === 'stp' || type === 'swp' ? 1000 : product.minInvestment
+  const modes: [AmountMode, string][] = [
+    ...(FROM_HOLDING.includes(type)
+      ? ([
+          ['holding', type === 'switch' ? '% of what they hold' : 'Monthly % of their holding'],
+          ['same', 'Same amount for all'],
+        ] as [AmountMode, string][])
+      : ([
+          ['same', 'Same amount for all'],
+          ['pct', '% of their assets'],
+        ] as [AmountMode, string][])),
+    ['each', 'Different for each client'],
+  ]
+  const min = minFor(product, type)
+  const takers = clients.filter((c) => !cantTake(c))
+  const valid = takers.filter((c) => !amountProblem(product, type, amountOf(c), held(c)))
+  const total = valid.reduce((s, c) => s + amountOf(c), 0)
+  const first = takers.find((c) => amountOf(c) > 0)
+  const blank = takers.filter((c) => amountOf(c) <= 0).length
+  const toFix = eachErrors - blank
+
+  const fill = (fn: (c: Client) => number) => setEach((e) => ({ ...e, ...Object.fromEntries(takers.map((c) => [c.id, fn(c)])) }))
+  const onPaste = (from: Client) => (e: ClipboardEvent<HTMLInputElement>) => {
+    const nums = parsePastedAmounts(e.clipboardData.getData('text'))
+    // A single number pastes as usual into this field
+    if (nums.length < 2) return
+    e.preventDefault()
+    const rows = takers.slice(Math.max(0, takers.indexOf(from)))
+    const used = Math.min(rows.length, nums.length)
+    setEach((prev) => ({ ...prev, ...Object.fromEntries(rows.slice(0, used).map((c, i) => [c.id, nums[i]])) }))
+    toast.success(`Filled ${used} ${used === 1 ? 'amount' : 'amounts'} from the clipboard${nums.length > used ? `; ${nums.length - used} extra ignored` : ''}.`)
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-4">
@@ -704,6 +807,18 @@ function StepAmounts({
         </div>
         {mode === 'same' ? (
           <AmountInput value={same} onChange={setSame} label="Amount for every client" className="w-44" />
+        ) : mode === 'each' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" disabled={!first} onClick={() => first && fill(() => amountOf(first))}>
+              Copy first amount to all
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => fill((c) => Math.round(amountOf(c) / 1000) * 1000)}>
+              Round to nearest ₹1,000
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => fill(() => 0)}>
+              Clear all
+            </Button>
+          </div>
         ) : (
           <div className="flex items-center gap-2">
             <Input type="number" min={1} max={100} step={0.5} value={pct} onChange={(e) => setPct(Math.min(100, Math.max(0, Number(e.target.value))))} className="w-24 text-right tabular-nums" aria-label="Percentage" />
@@ -749,7 +864,11 @@ function StepAmounts({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        Minimum {formatCompactINR(min)}. Change any client’s amount below; that overrides the rule above.
+        Minimum {formatCompactINR(min)}
+        {FROM_HOLDING.includes(type) ? ', and no more than the client holds' : ''}.{' '}
+        {perClient
+          ? 'Type each client’s amount below. To fill many at once, paste a column of numbers (from a sheet) into a row: it fills that row and the ones below, in order.'
+          : 'Change any client’s amount below; that overrides the rule above.'}
       </p>
 
       <div className="max-h-[24rem] overflow-y-auto rounded-lg border">
@@ -759,25 +878,45 @@ function StepAmounts({
               <th className="px-3 py-2 text-left font-medium">Client</th>
               <th className="px-3 py-2 text-right font-medium">With Billions</th>
               {(type === 'switch' || product.type === 'mf') && <th className="px-3 py-2 text-right font-medium">In this fund</th>}
-              <th className="w-48 px-3 py-2 text-right font-medium">{monthly ? 'A month' : 'Amount'}</th>
+              <th className="w-52 px-3 py-2 text-right font-medium">{monthly ? 'A month' : 'Amount'}</th>
               {instalments && <th className="px-3 py-2 text-right font-medium">Total over {instalments}</th>}
             </tr>
           </thead>
           <tbody>
             {clients.map((c) => {
               const a = amountOf(c)
+              const out = cantTake(c)
+              const problem = amountProblem(product, type, a, held(c))
+              // Blank rows aren't flagged as errors; the total below counts them as still to fill in
+              const showProblem = out || (problem && a > 0)
+              const errId = `bulk-amount-err-${c.id}`
               return (
                 <tr key={c.id} className="border-t">
-                  <td className="px-3 py-1.5">{c.name}</td>
-                  <td className="px-3 py-1.5 text-right text-muted-foreground tabular-nums">{c.aum ? formatCompactINR(c.aum) : '–'}</td>
+                  <td className="px-3 py-1.5 align-top">
+                    <span className="block pt-1.5">{c.name}</span>
+                  </td>
+                  <td className="px-3 py-1.5 pt-3 text-right align-top text-muted-foreground tabular-nums">{c.aum ? formatCompactINR(c.aum) : '–'}</td>
                   {(type === 'switch' || product.type === 'mf') && (
-                    <td className="px-3 py-1.5 text-right text-muted-foreground tabular-nums">{holdingOf(c.id, product.id) ? formatCompactINR(holdingOf(c.id, product.id)) : '–'}</td>
+                    <td className="px-3 py-1.5 pt-3 text-right align-top text-muted-foreground tabular-nums">{held(c) ? formatCompactINR(held(c)) : '–'}</td>
                   )}
-                  <td className="px-3 py-1.5">
-                    <AmountInput value={a} onChange={(v) => setOverride(c.id, v)} label={`Amount for ${c.name}`} className={cn(a > 0 && a < min && '[&_input]:border-destructive')} />
+                  <td className="px-3 py-1.5 align-top">
+                    <AmountInput
+                      value={out && perClient ? 0 : a}
+                      onChange={(v) => setAmount(c.id, v)}
+                      label={`${monthly ? 'Monthly amount' : 'Amount'} for ${c.name}`}
+                      invalid={!!showProblem && !out}
+                      describedBy={showProblem ? errId : undefined}
+                      disabled={out && perClient}
+                      onPaste={perClient ? onPaste(c) : undefined}
+                    />
+                    {showProblem && (
+                      <p id={errId} className={cn('mt-1 text-right text-xs', out ? 'text-muted-foreground' : 'text-destructive')}>
+                        {out ? 'Doesn’t hold this fund · left out' : problem}
+                      </p>
+                    )}
                   </td>
                   {instalments && (
-                    <td className={cn('px-3 py-1.5 text-right tabular-nums', overHolding(c) ? 'text-caution-1000' : 'text-muted-foreground')}>
+                    <td className={cn('px-3 py-1.5 pt-3 text-right align-top tabular-nums', overHolding(c) ? 'text-caution-1000' : 'text-muted-foreground')}>
                       {overHolding(c) && <TriangleAlert className="mr-1 inline size-3.5 align-[-2px]" aria-label="More than they hold" />}
                       {a ? formatCompactINR(a * instalments) : '–'}
                     </td>
@@ -786,6 +925,28 @@ function StepAmounts({
               )
             })}
           </tbody>
+          <tfoot className="sticky bottom-0 bg-muted text-sm">
+            <tr className="border-t">
+              <td className="px-3 py-2 font-medium" colSpan={(type === 'switch' || product.type === 'mf' ? 3 : 2)}>
+                Total · {valid.length} of {clients.length} {clients.length === 1 ? 'client' : 'clients'} ready
+                {perClient && eachErrors > 0 && (
+                  <span role="status" className="ml-2 text-xs font-normal text-muted-foreground">
+                    {[blank > 0 && `${blank} to fill in`, toFix > 0 && <span className="text-destructive">{toFix} to fix</span>].filter(Boolean).map((x, i) => (
+                      <span key={i}>
+                        {i > 0 && ' · '}
+                        {x}
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </td>
+              <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                {formatINR(total)}
+                {monthly && <span className="text-xs font-normal text-muted-foreground"> a month</span>}
+              </td>
+              {instalments && <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatCompactINR(total * instalments)}</td>}
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>

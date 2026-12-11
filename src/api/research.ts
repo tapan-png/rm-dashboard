@@ -3,8 +3,10 @@
  * ranked and scored. CONTRACT: the Products agent fills in the universe and
  * scoring (src/mocks/marketUniverse.ts); other pages only use these exports.
  */
-import { MARKET_UNIVERSE as UNIVERSE } from '@/mocks/marketUniverse'
-import type { AssetType, Security } from '@/types/research'
+import { FACTOR_DEFS, MARKET_BOND_METRICS, MARKET_STOCK_METRICS, MARKET_UNIVERSE as UNIVERSE } from '@/mocks/marketUniverse'
+import { PRODUCTS } from '@/mocks/products'
+import type { Product } from '@/types/product'
+import type { AssetType, BondMetrics, Security, StockMetrics } from '@/types/research'
 
 export const allSecurities = (): Security[] => UNIVERSE
 
@@ -17,3 +19,33 @@ export const categoriesOf = (assetType: AssetType): string[] => [...new Set(UNIV
 export const recommendedIn = (assetType: AssetType, category: string, n = 5): Security[] => securitiesOf(assetType, category).filter((s) => s.recommended).slice(0, n)
 
 export const securityById = (id: string): Security | undefined => UNIVERSE.find((s) => s.id === id)
+
+/* ---------- Additions from the Products build ---------- */
+
+export { FACTOR_DEFS }
+
+const delay = () => new Promise((r) => setTimeout(r, 200 + Math.random() * 200))
+
+/** Async list for pages that show loading states: one asset type, or everything */
+export async function getSecurities(assetType?: AssetType): Promise<Security[]> {
+  await delay()
+  return assetType ? UNIVERSE.filter((s) => s.assetType === assetType) : UNIVERSE
+}
+
+/** Async single security; undefined when the id isn't covered */
+export async function getSecurity(id: string): Promise<Security | undefined> {
+  await delay()
+  return securityById(id)
+}
+
+/** Everything else in the security's category, best first */
+export const peersOf = (s: Security): Security[] => securitiesOf(s.assetType, s.category)
+
+/** The security on the research list that matches a Billions shelf product */
+export const securityForProduct = (productId: string): Security | undefined => UNIVERSE.find((s) => s.productId === productId)
+
+export const stockMetricsOf = (id: string): StockMetrics | undefined => MARKET_STOCK_METRICS[id]
+export const bondMetricsOf = (id: string): BondMetrics | undefined => MARKET_BOND_METRICS[id]
+
+/** The Billions shelf product behind a security, when it is on the shelf */
+export const shelfProductOf = (s: Pick<Security, 'productId'>): Product | undefined => (s.productId ? PRODUCTS.find((p) => p.id === s.productId) : undefined)
