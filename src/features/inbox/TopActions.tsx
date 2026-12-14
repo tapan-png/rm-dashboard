@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addDays, parseISO, setHours, startOfDay } from 'date-fns'
 import { Check, ChevronDown, Clock, X } from 'lucide-react'
@@ -43,6 +43,7 @@ export function TopActions({
   onAddLead: (thread: EmailThread) => void
 }) {
   const [expanded, setExpanded] = useState(false)
+  const listRef = useRef<HTMLElement>(null)
   if (actions.length === 0)
     return (
       <section className="shrink-0 rounded-xl border px-4 py-3 text-sm text-muted-foreground" aria-label="Top actions from email">
@@ -60,18 +61,31 @@ export function TopActions({
   }
 
   return (
-    <section className="shrink-0 rounded-xl border" aria-label="Top actions from email">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-2.5">
+    <>
+      {/* Only this title line stays pinned under the top bar; the actions below scroll with the page */}
+      <div className="sticky top-16 z-20 -mx-1 bg-background px-1 pt-2">
+      <div className="flex items-center justify-between gap-3 rounded-t-xl border bg-card px-4 py-2.5">
         <h2 className="text-base font-medium">
           Top actions from email <span className="font-normal text-muted-foreground tabular-nums">· {actions.length}</span>
         </h2>
         {actions.length > COLLAPSED && (
-          <Button variant="ghost" size="sm" onClick={() => setExpanded((e) => !e)} aria-expanded={expanded}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setExpanded((e) => !e)
+              // From the pinned line, bring the list back into view
+              requestAnimationFrame(() => listRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+            }}
+            aria-expanded={expanded}
+          >
             {expanded ? 'Show fewer' : `Show all ${actions.length}`}
             <ChevronDown className={cn('transition-transform', expanded && 'rotate-180')} />
           </Button>
         )}
       </div>
+      </div>
+    <section ref={listRef} className="-mt-4 shrink-0 scroll-mt-32 rounded-b-xl border border-t-0" aria-label="Top actions from email">
       <ul className={cn('divide-y', expanded && 'max-h-72 overflow-y-auto')}>
         {shown.map((a) => {
           const t = threads.get(a.threadId)
@@ -115,6 +129,7 @@ export function TopActions({
       </ul>
       {a11yDue(actions, now)}
     </section>
+    </>
   )
 }
 

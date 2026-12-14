@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { MailOpen, SquarePen } from 'lucide-react'
 import { toast } from 'sonner'
@@ -54,16 +54,6 @@ function matchesQuery(t: EmailThread, q: string, customers: Map<string, Client>)
 /** The RM's Gmail, with every thread tied to the customer it is about */
 export function Inbox() {
   const now = useNow()
-  // Height of the pinned top actions, so the mail panes fit exactly below them when scrolled up
-  const pinRef = useRef<HTMLDivElement>(null)
-  const [pinH, setPinH] = useState(0)
-  useEffect(() => {
-    const el = pinRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setPinH(el.offsetHeight))
-    ro.observe(el)
-    return () => ro.disconnect()
-  })
   const [params, setParams] = useSearchParams()
   const view: View = isView(params.get('folder')) ? (params.get('folder') as View) : 'inbox'
   const labelParam = params.get('label')
@@ -244,14 +234,10 @@ export function Inbox() {
         </Button>
       </div>
 
-      {/* Only the top actions stay pinned under the top bar; the mail panes scroll with the page and each pane scrolls on its own */}
-      {threads && (
-        <div ref={pinRef} className="sticky top-16 z-20 -mx-1 bg-background px-1 py-2">
-          <TopActions actions={actions} threads={byId} now={now} onOpen={openThread} onReply={replyWithSuggestion} onAddLead={addLeadFrom} />
-        </div>
-      )}
+      {threads && <TopActions actions={actions} threads={byId} now={now} onOpen={openThread} onReply={replyWithSuggestion} onAddLead={addLeadFrom} />}
 
-      <div className="flex min-h-[32rem] overflow-hidden rounded-xl border bg-card lg:h-(--panes-h) lg:min-h-[22rem]" style={{ ['--panes-h' as string]: `calc(100svh - 4rem - ${pinH}px - 2rem)` }}>
+      {/* Sized to fit below the pinned "Top actions" line when scrolled up */}
+      <div className="flex min-h-[32rem] overflow-hidden rounded-xl border bg-card lg:h-[calc(100svh-10rem)] lg:min-h-[22rem]">
         <FolderRail
           className="hidden w-52 shrink-0 border-r lg:flex"
           view={view}
