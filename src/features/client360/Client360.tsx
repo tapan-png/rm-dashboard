@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useTrackingVersion } from './tracking/useTrackingVersion'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { differenceInMonths, formatDistanceToNowStrict } from 'date-fns'
 import { ArrowLeft, CalendarPlus, Mail, MessageCircle, PhoneCall, UsersRound } from 'lucide-react'
@@ -62,6 +63,8 @@ export function Client360() {
   const [loaded, setLoaded] = useState<{ id: string; portfolio: Portfolio } | null>(null)
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
+  // Linking or stopping a tracked asset changes holdings and net worth: reload the header and tabs
+  const tracked = useTrackingVersion()
 
   useEffect(() => {
     if (!client) return
@@ -74,10 +77,11 @@ export function Client360() {
     }
     // Only reload when the customer or a retry changes, not on every edit to them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client?.id, retry])
+  }, [client?.id, retry, tracked])
 
   const portfolio = loaded?.id === clientId ? loaded.portfolio : null
-  const summary = useMemo(() => (client ? summarize(client, now) : null), [client, now])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const summary = useMemo(() => (client ? summarize(client, now) : null), [client, now, tracked])
   const goTo = (t: TabId) => {
     const next = new URLSearchParams(params)
     if (t === 'overview') next.delete('tab')

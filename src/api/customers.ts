@@ -15,6 +15,7 @@ import { blendForGoals, describeBlend, type GoalBlend } from '@/lib/goalBlend'
 import { PROFILE as ALLOCATE_RETURN } from '@/mocks/allocate'
 import type { MasterModel } from '@/types/allocate'
 import { aumHistory, HOLDINGS, LINKED_ACCOUNTS } from '@/mocks/portfolio'
+import { mergeAccounts, mergeHoldings } from '@/features/client360/tracking/store'
 import type { Client, LeadInfo, LeadSource } from '@/types/client'
 
 export { allCustomers, customerById, myCustomers, subscribeCustomers } from '@/api/customerStore'
@@ -163,8 +164,10 @@ export interface Portfolio {
   history: AumPoint[]
 }
 
-export const holdingsOf = (clientId: string) => HOLDINGS.filter((h) => h.clientId === clientId)
-export const accountsOf = (clientId: string) => LINKED_ACCOUNTS.filter((a) => a.clientId === clientId)
+// What the RM tracked with the client on a call (Client 360 › Portfolio) is merged in here,
+// so net worth, insights and every tab see the same holdings and accounts.
+export const holdingsOf = (clientId: string) => mergeHoldings(clientId, HOLDINGS.filter((h) => h.clientId === clientId))
+export const accountsOf = (clientId: string) => mergeAccounts(clientId, LINKED_ACCOUNTS.filter((a) => a.clientId === clientId))
 
 export async function getPortfolio(c: Client): Promise<Portfolio> {
   await delay()

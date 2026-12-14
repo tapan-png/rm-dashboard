@@ -16,6 +16,7 @@ import { ORG_CUSTOMERS } from '@/mocks/team'
 import { POSITIONS } from '@/mocks/positions'
 import { PRODUCTS, seeded } from '@/mocks/products'
 import type { Client } from '@/types/client'
+import { trackedLevel } from '@/features/client360/tracking/store'
 import type { AssetBucket, AssetClass, AumPoint, HoldingSource, LinkedAccount, PortfolioHolding } from '@/types/portfolio'
 
 const TODAY = new Date(2026, 11, 9)
@@ -216,7 +217,14 @@ const APP_WEALTH: Record<string, number> = {
   'o-113': 220000000,
 }
 
+/** How much the client tracks, counting accounts the RM linked with them from Client 360 */
 export function trackingLevel(c: Client): TrackingLevel {
+  const base = baseTrackingLevel(c)
+  if (base === 'all' || c.stage === 'lead') return base
+  return trackedLevel(c.id, base === 'partial') ?? base
+}
+
+function baseTrackingLevel(c: Client): TrackingLevel {
   if (c.stage === 'lead') return 'none'
   if (TRACKING[c.id]) return TRACKING[c.id]
   // App users who haven't invested only show external assets if they've linked some
@@ -226,7 +234,7 @@ export function trackingLevel(c: Client): TrackingLevel {
 }
 
 function externalHoldings(c: Client): { holdings: PortfolioHolding[]; accounts: LinkedAccount[] } {
-  const level = trackingLevel(c)
+  const level = baseTrackingLevel(c)
   if (level === 'none') return { holdings: [], accounts: [] }
   const rnd = seeded('pf-ext-' + c.id)
   const base = APP_WEALTH[c.id] ?? c.aum * (0.6 + rnd() * 2)

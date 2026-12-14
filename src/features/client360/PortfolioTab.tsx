@@ -1,21 +1,27 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
-import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, Bell, ChevronDown, Link2, Loader2, PencilLine, ShieldCheck } from 'lucide-react'
-import { toast } from 'sonner'
-import { nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
-import { Button } from '@/components/ui/button'
+import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, ChevronDown, Link2 } from 'lucide-react'
+import { accountsOf, holdingsOf } from '@/api/customers'
 import { formatCompactINR, formatINR, formatPct } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { Change, SourceTag } from '@/features/customers/CustomerBits'
-import { byBucket, CAP_LABEL, equitySplit, type CapBucket } from '@/features/customers/insights'
-import { ASSET_CLASS_LABEL, ASSET_CLASS_ORDER, BUCKET_LABEL, BUCKET_ORDER, type LinkedAccount, type PortfolioHolding } from '@/types/portfolio'
+import { byBucket, CAP_LABEL, equitySplit, summarize, type CapBucket } from '@/features/customers/insights'
+import { ASSET_CLASS_LABEL, ASSET_CLASS_ORDER, BUCKET_LABEL, BUCKET_ORDER, type PortfolioHolding } from '@/types/portfolio'
 import type { ClientCtx } from './Client360'
 import { BUCKET_COLOR, Empty, Section } from './bits'
 import { HoldingSheet } from './HoldingSheet'
+import { TrackingPanel } from './tracking/TrackingPanel'
+import { useTrackingVersion } from './tracking/useTrackingVersion'
 
 type Scope = 'all' | 'billions' | 'external'
 
-export function PortfolioTab(ctx: ClientCtx) {
+export function PortfolioTab(props: ClientCtx) {
+  // Accounts linked or assets added here change holdings and net worth straight away
+  const version = useTrackingVersion()
+  const ctx = useMemo<ClientCtx>(
+    () => (version ? { ...props, portfolio: { ...props.portfolio, holdings: holdingsOf(props.client.id), accounts: accountsOf(props.client.id) }, summary: summarize(props.client, props.now) } : props),
+    [props, version],
+  )
   const { portfolio, summary } = ctx
   const [scope, setScope] = useState<Scope>(summary.billions ? 'all' : 'external')
   const [openHolding, setOpenHolding] = useState<PortfolioHolding | null>(null)
@@ -75,7 +81,7 @@ export function PortfolioTab(ctx: ClientCtx) {
           <EquitySplit holdings={holdings} />
         </Section>
 
-        <div className="space-y-4">{scope !== 'billions' ? <Tracking ctx={ctx} /> : <BillionsNote ctx={ctx} />}</div>
+        <div className="space-y-4">{scope !== 'billions' ? <TrackingPanel client={ctx.client} holdings={portfolio.holdings} accounts={portfolio.accounts} /> : <BillionsNote ctx={ctx} />}</div>
       </div>
 
       <Section title="Holdings" description={`${holdings.length} holdings, grouped by asset class, largest first. Click an amount to sort within that class, or a holding for its details.`}>
@@ -265,117 +271,6 @@ function detailOf(h: PortfolioHolding) {
   if (h.account && h.assetClass !== 'equity') bits.push(h.account)
   if (h.assetClass !== 'cash' && h.source !== 'manual') bits.push(`since ${format(parseISO(h.since), 'MMM yyyy')}`)
   return bits.join(' · ')
-}
-
-const ACCOUNT_STATUS: Record<LinkedAccount['status'], { label: string; cls: string }> = {
-  active: { label: 'Active', cls: 'bg-positive-100 text-positive-900' },
-  updating: { label: 'Updating', cls: 'bg-brand-100 text-brand-800' },
-  expired: { label: 'Consent expired', cls: 'bg-negative-100 text-negative-800' },
-}
-
-function NudgeButton({ ctx, kind, label }: { ctx: ClientCtx; kind: NudgeKind; label: string }) {
-  const [busy, setBusy] = useState(false)
-  const [sent, setSent] = useState(() => nudgesOf(ctx.client.id).some((n) => n.kind === kind))
-  if (sent) return <p className="text-xs text-muted-foreground">Nudge sent to their app.</p>
-  return (
-    <Button
-      size="sm"
-      variant="outline"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true)
-        try {
-          await sendNudge(ctx.client.id, kind)
-          setSent(true)
-          toast.success(`Sent “${NUDGE_TEXT[kind]}” to ${ctx.client.name.split(' ')[0]}’s app.`)
-        } catch {
-          toast.error('Couldn’t send that. Try again.')
-        } finally {
-          setBusy(false)
-        }
-      }}
-    >
-      {busy ? <Loader2 className="animate-spin" /> : <Bell />}
-      {label}
-    </Button>
-  )
-}
-
-/** "Track all assets" (AA + MF Central) and "Individual assets" (added by hand), as in the app's Portfolio */
-function Tracking({ ctx }: { ctx: ClientCtx }) {
-  const { portfolio, summary } = ctx
-  const accounts = portfolio.accounts
-  const manual = portfolio.holdings.filter((h) => h.source === 'manual')
-  const hasAa = accounts.some((a) => a.source === 'aa')
-  const expired = accounts.some((a) => a.status === 'expired')
-  return (
-    <>
-      <Section title="Track all assets" description="Linked through Account Aggregator and MF Central.">
-        {accounts.length === 0 ? (
-          <div className="space-y-3">
-            <Empty>{ctx.client.name.split(' ')[0]} hasn’t linked any accounts.</Empty>
-            <NudgeButton ctx={ctx} kind="track-assets" label="Nudge to track all assets" />
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <ul className="divide-y text-sm">
-              {accounts.map((a) => (
-                <li key={a.id} className="flex items-start justify-between gap-3 py-2 first:pt-0">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{a.institution}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {a.kind} · {a.account} · {a.source === 'aa' ? 'AA' : 'MF Central'}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {a.status === 'expired'
-                        ? `Consent ended ${format(parseISO(a.consentUntil!), 'd MMM')}. Values are old.`
-                        : a.consentUntil
-                          ? `Consent valid till ${format(parseISO(a.consentUntil), 'MMM yyyy')}`
-                          : `Synced ${format(parseISO(a.lastSyncAt), 'd MMM')}`}
-                    </span>
-                  </span>
-                  <span className={cn('shrink-0 rounded px-1.5 py-px text-xs', ACCOUNT_STATUS[a.status].cls)}>{ACCOUNT_STATUS[a.status].label}</span>
-                </li>
-              ))}
-            </ul>
-            {expired && <NudgeButton ctx={ctx} kind="renew-consent" label="Nudge to renew consent" />}
-            {!hasAa && (
-              <>
-                <p className="text-xs text-muted-foreground">Only MF Central is linked. Banks, demats and NPS need Account Aggregator.</p>
-                <NudgeButton ctx={ctx} kind="track-assets" label="Nudge to link the rest" />
-              </>
-            )}
-          </div>
-        )}
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <ShieldCheck className="size-3.5" />
-          Powered by MF Central and RBI-regulated Account Aggregator Finvu
-        </p>
-      </Section>
-
-      <Section title="Individual assets" description="Added by the client in the app.">
-        {manual.length === 0 ? (
-          <Empty>Nothing added by hand. In the app they can add property, gold, EPF and unlisted shares.</Empty>
-        ) : (
-          <ul className="divide-y text-sm">
-            {manual.map((h) => (
-              <li key={h.id} className="flex items-center justify-between gap-3 py-2 first:pt-0">
-                <span className="flex min-w-0 items-center gap-2">
-                  <PencilLine className="size-3.5 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0">
-                    <span className="block truncate">{h.name}</span>
-                    <span className="text-xs text-muted-foreground">{ASSET_CLASS_LABEL[h.assetClass]}</span>
-                  </span>
-                </span>
-                <span className="font-medium tabular-nums">{formatCompactINR(h.value)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {summary.tracking !== 'none' && <p className="mt-3 text-xs text-muted-foreground">Values are the client’s own estimates.</p>}
-      </Section>
-    </>
-  )
 }
 
 function BillionsNote({ ctx }: { ctx: ClientCtx }) {
