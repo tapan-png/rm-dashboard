@@ -54,7 +54,7 @@ export function FolderRail({
   className?: string
 }) {
   return (
-    <nav aria-label="Mail folders" className={cn('flex-col gap-4 overflow-y-auto p-3', className)}>
+    <nav aria-label="Mail folders" className={cn('flex-col gap-4 overflow-y-auto overscroll-contain p-3', className)}>
       <Button onClick={onCompose} className="w-full justify-start">
         <SquarePen />
         Compose

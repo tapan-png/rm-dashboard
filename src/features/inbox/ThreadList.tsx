@@ -171,7 +171,7 @@ export function ThreadList({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 lg:overflow-y-auto">
+      <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
         {error ? (
           <div className="p-6 text-center text-sm">
             <p className="text-destructive">Couldn’t load your mail.</p>

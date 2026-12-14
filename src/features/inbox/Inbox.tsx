@@ -222,7 +222,7 @@ export function Inbox() {
   }
 
   return (
-    <div className="mx-auto flex max-w-[1680px] flex-col gap-4 lg:h-[calc(100svh-8rem)]">
+    <div className="mx-auto flex max-w-[1680px] flex-col gap-4">
       <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Inbox</h1>
@@ -236,7 +236,8 @@ export function Inbox() {
 
       {threads && <TopActions actions={actions} threads={byId} now={now} onOpen={openThread} onReply={replyWithSuggestion} onAddLead={addLeadFrom} />}
 
-      <div className="flex min-h-[32rem] flex-1 overflow-hidden rounded-xl border lg:min-h-0">
+      {/* The page scrolls the header and top actions away, then the mail panes stick under the top bar and scroll on their own */}
+      <div className="flex min-h-[32rem] overflow-hidden rounded-xl border bg-card lg:sticky lg:top-20 lg:z-10 lg:h-[calc(100svh-6rem)] lg:min-h-[28rem]">
         <FolderRail
           className="hidden w-52 shrink-0 border-r lg:flex"
           view={view}

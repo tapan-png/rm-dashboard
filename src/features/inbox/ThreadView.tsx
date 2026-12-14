@@ -166,7 +166,7 @@ export function ThreadView({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 lg:overflow-y-auto">
+      <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
         <div className="flex min-h-full">
           <div className="min-w-0 flex-1 space-y-4 p-4 lg:p-5">
             <header className="space-y-1.5">
