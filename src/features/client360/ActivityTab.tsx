@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { addDays, format, isToday, parseISO, subDays } from "date-fns";
+import { Link } from "react-router-dom";
 import {
   CalendarDays,
   FileText,
   Loader2,
+  Mail,
   NotebookPen,
   Smartphone,
 } from "lucide-react";
@@ -17,6 +19,7 @@ import {
   proposalsOf,
 } from "@/api/customers";
 import { useMeetingLogs } from "@/api/meetingLogs";
+import { threadsOfClient } from "@/api/inbox";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
@@ -27,7 +30,7 @@ import type { ClientCtx } from "./Client360";
 import { Empty, Section } from "./bits";
 import { MeetingNotesSection } from "./MeetingNotes";
 
-type Kind = "app" | "meeting" | "note" | "proposal";
+type Kind = "app" | "meeting" | "note" | "proposal" | "email";
 
 interface Item {
   id: string;
@@ -36,6 +39,8 @@ interface Item {
   title: string;
   detail?: string;
   tone?: "interest" | "risk";
+  /** In-app link, e.g. the email thread in the Inbox */
+  to?: string;
 }
 
 const KIND_ICON = {
@@ -43,6 +48,7 @@ const KIND_ICON = {
   meeting: CalendarDays,
   note: NotebookPen,
   proposal: FileText,
+  email: Mail,
 };
 const FILTERS: { id: "all" | Kind; label: string }[] = [
   { id: "all", label: "Everything" },
@@ -50,6 +56,7 @@ const FILTERS: { id: "all" | Kind; label: string }[] = [
   { id: "meeting", label: "Meetings" },
   { id: "note", label: "Notes" },
   { id: "proposal", label: "Proposals" },
+  { id: "email", label: "Emails" },
 ];
 
 export function ActivityTab(ctx: ClientCtx) {
@@ -97,6 +104,18 @@ export function ActivityTab(ctx: ClientCtx) {
       title: `${modelById(p.modelId)?.name} proposal ${p.ref}`,
       detail: PROPOSAL_STATUS_LABEL[p.status],
     })),
+    ...threadsOfClient(client.id, now).map<Item>((t) => {
+      const last = t.messages[t.messages.length - 1];
+      const n = t.messages.length;
+      return {
+        id: t.id,
+        at: last.at,
+        kind: "email",
+        title: `Email: ${t.subject}`,
+        detail: `${last.outgoing ? "You wrote last" : `From ${last.from.name}`}${n > 1 ? ` · ${n} messages` : ""}`,
+        to: `/inbox?thread=${t.id}`,
+      };
+    }),
   ]
     .filter((i) => filter === "all" || i.kind === filter)
     .sort((a, b) => b.at.localeCompare(a.at));
@@ -123,7 +142,7 @@ export function ActivityTab(ctx: ClientCtx) {
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <Section
           title="Timeline"
-          description="What they did in the app, your meetings, notes and proposals."
+          description="What they did in the app, your meetings, notes, proposals and emails."
         >
           <div className="mb-3 flex flex-wrap gap-1.5">
             {FILTERS.map((f) => (
@@ -172,7 +191,15 @@ export function ActivityTab(ctx: ClientCtx) {
                       <Icon className="size-4" />
                     </span>
                     <div className="min-w-0 pt-1 text-sm">
-                      <p>{i.title}</p>
+                      <p>
+                        {i.to ? (
+                          <Link to={i.to} className="hover:underline">
+                            {i.title}
+                          </Link>
+                        ) : (
+                          i.title
+                        )}
+                      </p>
                       {i.detail && (
                         <p className="text-xs text-muted-foreground">
                           {i.detail}

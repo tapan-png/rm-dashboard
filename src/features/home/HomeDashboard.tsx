@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { format } from 'date-fns'
 import { useMeetingLogs } from '@/api/meetingLogs'
 import { statusOf } from '@/api/calendar'
-import { bookStats } from '@/api/home'
+import { bookStats, readDoneTasks } from '@/api/home'
 import { KpiCard } from '@/components/shared/KpiCard'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
@@ -44,7 +44,8 @@ export function HomeDashboard() {
   const plan = useMemo(() => (data ? planDay(data.events) : null), [data])
 
   const meetingsLeft = plan?.filter((p) => statusOf(p.event, now) !== 'done').length ?? 0
-  const needYou = tasks?.filter((t) => t.urgency === 'overdue' || t.urgency === 'today').length ?? 0
+  const doneIds = readDoneTasks()
+  const needYou = tasks?.filter((t) => !doneIds[t.id] && (t.urgency === 'overdue' || t.urgency === 'today')).length ?? 0
   const net = stats ? stats.inflows - stats.outflows : 0
   const name = profile?.name.split(' ')[0] ?? 'there'
 
@@ -135,7 +136,7 @@ export function HomeDashboard() {
       {/* Two columns on desktop; in one column (tablet) meetings move up under tasks */}
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
         <div className="contents lg:block lg:min-w-0 lg:space-y-4">
-          <TasksSection tasks={tasks} error={snapshot.error} onRetry={snapshot.reload} onChanged={() => setChanges((n) => n + 1)} />
+          <TasksSection tasks={tasks} now={now} error={snapshot.error} onRetry={snapshot.reload} onChanged={() => setChanges((n) => n + 1)} />
           <UpdatesSection className="order-3 lg:order-none" updates={updates} error={snapshot.error} onRetry={snapshot.reload} now={now} />
         </div>
         <div className="contents lg:block lg:min-w-0 lg:space-y-4">

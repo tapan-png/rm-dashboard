@@ -168,3 +168,46 @@ export function setTaskDone(id: string, done: boolean) {
   else delete all[id]
   write(DONE_KEY, all)
 }
+
+/* ---------- Tasks the RM adds by hand ---------- */
+
+const MANUAL_KEY = 'rm-dashboard:home-manual-tasks'
+
+export type ManualTaskPriority = 'high' | 'normal' | 'low'
+
+export interface ManualTask {
+  id: string
+  title: string
+  /** One of the RM's own customers, if the task is about someone */
+  clientId?: string
+  /** Due day, yyyy-MM-dd */
+  due: string
+  /** Time of day, HH:mm; without it the task is due by the end of the day */
+  time?: string
+  priority: ManualTaskPriority
+  note?: string
+  /** Remind the RM when it's due (stored only for now) */
+  remind: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type ManualTaskInput = Omit<ManualTask, 'id' | 'createdAt' | 'updatedAt'>
+
+/** Newest first */
+export const readManualTasks = (): ManualTask[] => read<ManualTask[]>(MANUAL_KEY, [])
+
+export function saveManualTask(input: ManualTaskInput, id?: string): ManualTask {
+  const all = readManualTasks()
+  const at = new Date().toISOString()
+  const existing = id ? all.find((t) => t.id === id) : undefined
+  const saved: ManualTask = existing
+    ? { ...existing, ...input, updatedAt: at }
+    : { ...input, id: `mt-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, createdAt: at, updatedAt: at }
+  write(MANUAL_KEY, existing ? all.map((t) => (t.id === saved.id ? saved : t)) : [saved, ...all])
+  return saved
+}
+
+export function deleteManualTask(id: string) {
+  write(MANUAL_KEY, readManualTasks().filter((t) => t.id !== id))
+}

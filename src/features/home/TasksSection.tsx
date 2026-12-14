@@ -1,11 +1,16 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bell, CalendarPlus, Check, Loader2, Phone } from 'lucide-react'
+import { format, parseISO } from 'date-fns'
+import { ArrowRight, Bell, CalendarPlus, Check, Loader2, Pencil, Phone, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { readDoneTasks, setTaskDone } from '@/api/home'
+import { deleteManualTask, readDoneTasks, saveManualTask, setTaskDone, type ManualTask } from '@/api/home'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { EmptyState, ErrorState, FilterChips, HomeSection, RowsSkeleton } from './bits'
+import { parseQuickTask, titleError } from './quickTask'
+import { TaskDialog } from './TaskDialog'
 import { TASK_GROUP, TASK_GROUP_LABEL, TASK_KIND_LABEL, type HomeTask, type TaskAction, type TaskGroup, type Urgency } from './homeTasks'
 
 const GROUPS = Object.keys(TASK_GROUP_LABEL) as TaskGroup[]
@@ -27,13 +32,17 @@ const KIND_DOT: Record<HomeTask['kind'], string> = {
   'follow-up': 'bg-ink-500',
   lead: 'bg-brand-300',
   overdue: 'bg-caution-600',
+  manual: 'bg-brand-500',
 }
 
 /** How many rows show before "Show all" */
 const FIRST_ROWS = 8
 
-export function TasksSection({ tasks, error, onRetry, onChanged }: { tasks: HomeTask[] | null; error: boolean; onRetry: () => void; onChanged: () => void }) {
+export function TasksSection({ tasks, now, error, onRetry, onChanged }: { tasks: HomeTask[] | null; now: Date; error: boolean; onRetry: () => void; onChanged: () => void }) {
   const [done, setDone] = useState(readDoneTasks)
+  // The add/edit dialog: a task to edit, or 'new'
+  const [editing, setEditing] = useState<ManualTask | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<ManualTask | null>(null)
   const [group, setGroup] = useState<TaskGroup | 'all'>('all')
   const [showAll, setShowAll] = useState(false)
   const [showDone, setShowDone] = useState(false)
@@ -47,6 +56,7 @@ export function TasksSection({ tasks, error, onRetry, onChanged }: { tasks: Home
   const toggle = (t: HomeTask, isDone: boolean) => {
     setTaskDone(t.id, isDone)
     setDone(readDoneTasks())
+    onChanged()
     if (isDone)
       toast.success('Marked done.', {
         action: {
@@ -54,9 +64,19 @@ export function TasksSection({ tasks, error, onRetry, onChanged }: { tasks: Home
           onClick: () => {
             setTaskDone(t.id, false)
             setDone(readDoneTasks())
+            onChanged()
           },
         },
       })
+  }
+
+  const remove = (m: ManualTask) => {
+    deleteManualTask(m.id)
+    setTaskDone(`manual-${m.id}`, false)
+    setDone(readDoneTasks())
+    setDeleting(null)
+    onChanged()
+    toast.success('Task deleted.')
   }
 
   return (
@@ -65,7 +85,14 @@ export function TasksSection({ tasks, error, onRetry, onChanged }: { tasks: Home
       title="Your tasks"
       count={tasks ? open.length : null}
       description={tasks ? (urgent ? `${urgent} due today or overdue, most urgent first` : 'Nothing due today. Most urgent first.') : 'Gathered from your book, calendar and the app'}
+      action={
+        <Button size="sm" variant="outline" onClick={() => setEditing('new')}>
+          <Plus />
+          Add task
+        </Button>
+      }
     >
+      <QuickAdd now={now} onAdded={onChanged} />
       {error && !tasks ? (
         <ErrorState what="your tasks" onRetry={onRetry} />
       ) : !tasks ? (
@@ -82,7 +109,7 @@ export function TasksSection({ tasks, error, onRetry, onChanged }: { tasks: Home
           ) : (
             <ul className="divide-y">
               {shown.map((t) => (
-                <TaskRow key={t.id} task={t} onDone={() => toggle(t, true)} onChanged={onChanged} />
+                <TaskRow key={t.id} task={t} onDone={() => toggle(t, true)} onChanged={onChanged} onEdit={setEditing} onDelete={setDeleting} />
               ))}
             </ul>
           )}
@@ -115,11 +142,85 @@ export function TasksSection({ tasks, error, onRetry, onChanged }: { tasks: Home
           )}
         </>
       )}
+      {editing && <TaskDialog task={editing === 'new' ? undefined : editing} now={now} onClose={() => setEditing(null)} onSaved={onChanged} />}
+      <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete this task?</DialogTitle>
+            <DialogDescription>“{deleting?.title}” will be removed from your list. This can’t be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleting(null)}>
+              Keep it
+            </Button>
+            <Button variant="destructive" onClick={() => deleting && remove(deleting)}>
+              <Trash2 />
+              Delete task
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </HomeSection>
   )
 }
 
-function TaskRow({ task: t, onDone, onChanged }: { task: HomeTask; onDone: () => void; onChanged: () => void }) {
+/** Type a task and press Enter: due today (or the day named at the end), normal priority */
+function QuickAdd({ now, onAdded }: { now: Date; onAdded: () => void }) {
+  const [text, setText] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const parsed = parseQuickTask(text, now)
+  const today = format(now, 'yyyy-MM-dd')
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!text.trim()) return
+    const problem = titleError(parsed.title)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    try {
+      saveManualTask({ title: parsed.title.trim(), due: parsed.due, priority: 'normal', remind: false })
+      setText('')
+      setError(null)
+      onAdded()
+      toast.success(parsed.due === today ? 'Task added for today.' : `Task added for ${format(parseISO(parsed.due), 'EEE d MMM')}.`)
+    } catch {
+      setError('Couldn’t save the task. Try again.')
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mb-3" noValidate>
+      <div className="relative">
+        <Plus className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Input
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            if (error) setError(null)
+          }}
+          placeholder="Add a task… (press Enter; try “tomorrow” or “fri” at the end)"
+          aria-label="Quick add a task"
+          aria-invalid={!!error}
+          aria-describedby={error ? 'quick-task-error' : undefined}
+          className="pl-8"
+        />
+      </div>
+      {error ? (
+        <p id="quick-task-error" className="mt-1 text-xs text-destructive">
+          {error}
+        </p>
+      ) : (
+        text.trim() &&
+        parsed.due !== today && <p className="mt-1 text-xs text-muted-foreground">Due {format(parseISO(parsed.due), 'EEEE d MMM')}</p>
+      )}
+    </form>
+  )
+}
+
+function TaskRow({ task: t, onDone, onChanged, onEdit, onDelete }: { task: HomeTask; onDone: () => void; onChanged: () => void; onEdit: (m: ManualTask) => void; onDelete: (m: ManualTask) => void }) {
+  const m = t.manual
   return (
     <li className="flex gap-3 py-3 first:pt-1 last:pb-1">
       <button
@@ -176,11 +277,23 @@ function TaskRow({ task: t, onDone, onChanged }: { task: HomeTask; onDone: () =>
             })}
           </ol>
         )}
-        {t.actions.length > 0 && (
+        {(t.actions.length > 0 || m) && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {t.actions.map((a) => (
               <ActionButton key={a.label} action={a} onChanged={onChanged} />
             ))}
+            {m && (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => onEdit(m)} aria-label={`Edit “${t.title}”`}>
+                  <Pencil />
+                  Edit
+                </Button>
+                <Button size="sm" variant="ghost" className="text-destructive" onClick={() => onDelete(m)} aria-label={`Delete “${t.title}”`}>
+                  <Trash2 />
+                  Delete
+                </Button>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -3,8 +3,9 @@
  * users to onboard, calls asked for in the app, follow-ups from meeting logs,
  * clients overdue for a call, proposals waiting, KYC and failed SIP debits.
  * Each task says what, who, why, when, and the quickest way to act on it.
+ * Tasks the RM adds by hand (`manual`) sit in the same list.
  */
-import { addDays, differenceInCalendarDays, endOfDay, format, isSameDay, parseISO } from 'date-fns'
+import { addDays, differenceInCalendarDays, endOfDay, format, isSameDay, parseISO, set } from 'date-fns'
 import { callRequestsOf, markCallBooked, nudgesOf, profileOf, sendNudge } from '@/api/customers'
 import { customerById } from '@/api/customerStore'
 import { lastContactOf } from '@/api/meetingLogs'
@@ -12,17 +13,18 @@ import { lastDebit, nextDebit, productById, sendSipReminder } from '@/api/orders
 import { pendingRebalancesOf, remindedAt, remindToAct } from '@/api/rebalanceStatus'
 import { remindersBetween } from '@/api/reminders'
 import { readTasks } from '@/api/tasks'
-import type { HomeSnapshot } from '@/api/home'
+import { emailTasks } from './emailTasks'
+import { readManualTasks, type HomeSnapshot, type ManualTask, type ManualTaskPriority } from '@/api/home'
 import { NO_CONTACT_DAYS, overdueClients } from '@/features/calendar/outreach'
 import { formatCompactINR } from '@/lib/format'
 import { trackingLevel } from '@/mocks/portfolio'
 import type { MeetingLog } from '@/types/calendar'
 import type { Client } from '@/types/client'
 
-export type TaskKind = 'call-request' | 'onboard' | 'follow-up' | 'overdue' | 'proposal' | 'rebalance' | 'kyc' | 'failed-sip' | 'lead'
+export type TaskKind = 'call-request' | 'onboard' | 'follow-up' | 'overdue' | 'proposal' | 'rebalance' | 'kyc' | 'failed-sip' | 'lead' | 'manual'
 
 /** Filter groups shown as chips */
-export type TaskGroup = 'onboarding' | 'calls' | 'follow-ups' | 'proposals' | 'service'
+export type TaskGroup = 'mine' | 'onboarding' | 'calls' | 'follow-ups' | 'proposals' | 'service'
 
 export const TASK_GROUP: Record<TaskKind, TaskGroup> = {
   onboard: 'onboarding',
@@ -34,9 +36,11 @@ export const TASK_GROUP: Record<TaskKind, TaskGroup> = {
   rebalance: 'proposals',
   kyc: 'service',
   'failed-sip': 'service',
+  manual: 'mine',
 }
 
 export const TASK_GROUP_LABEL: Record<TaskGroup, string> = {
+  mine: 'Mine',
   onboarding: 'Onboarding',
   calls: 'Calls',
   'follow-ups': 'Follow-ups',
@@ -54,6 +58,7 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   kyc: 'KYC',
   'failed-sip': 'SIP debit failed',
   lead: 'Lead',
+  manual: 'Added by you',
 }
 
 export type Urgency = 'overdue' | 'today' | 'week' | 'later'
@@ -93,6 +98,8 @@ export interface HomeTask {
   score: number
   steps?: OnboardingStep[]
   actions: TaskAction[]
+  /** Set on tasks the RM added by hand, so they can be edited and deleted */
+  manual?: ManualTask
 }
 
 const KIND_WEIGHT: Record<TaskKind, number> = {
@@ -105,7 +112,10 @@ const KIND_WEIGHT: Record<TaskKind, number> = {
   'follow-up': 30,
   lead: 20,
   overdue: 10,
+  manual: 30,
 }
+/** A hand-added task's priority stands in for its kind */
+const PRIORITY_WEIGHT: Record<ManualTaskPriority, number> = { high: 55, normal: 30, low: 5 }
 const URGENCY_WEIGHT: Record<Urgency, number> = { overdue: 300, today: 200, week: 100, later: 0 }
 
 function urgencyOf(due: Date | undefined, now: Date): Urgency {
@@ -138,10 +148,41 @@ function remindAction(c: Client, ref: string, what: string): TaskAction {
   return remindedAt(c.id, ref) ? { icon: 'nudge', label: 'Remind', doneLabel: 'Reminder sent' } : { icon: 'nudge', label: 'Remind in the app', run: () => remindToAct(c.id, ref), toast: `Reminded ${first(c)} to ${what}.`, primary: true }
 }
 
-function task(t: Omit<HomeTask, 'urgency' | 'score' | 'when'> & { timed?: boolean }, now: Date): HomeTask {
+function task(t: Omit<HomeTask, 'urgency' | 'score' | 'when'> & { timed?: boolean; weight?: number }, now: Date): HomeTask {
   const urgency = urgencyOf(t.due, now)
-  const { timed, ...rest } = t
-  return { ...rest, urgency, when: whenText(t.due, now, !!timed), score: URGENCY_WEIGHT[urgency] + KIND_WEIGHT[t.kind] }
+  const { timed, weight, ...rest } = t
+  return { ...rest, urgency, when: whenText(t.due, now, !!timed), score: URGENCY_WEIGHT[urgency] + (weight ?? KIND_WEIGHT[t.kind]) }
+}
+
+/** When a hand-added task is due: at its time, or by the end of its day */
+export function manualDue(m: Pick<ManualTask, 'due' | 'time'>): Date {
+  const day = parseISO(m.due)
+  if (!m.time) return endOfDay(day)
+  const [hours, minutes] = m.time.split(':').map(Number)
+  return set(day, { hours, minutes, seconds: 0, milliseconds: 0 })
+}
+
+/** Tasks the RM added on Home, with the client looked up among their own customers */
+function manualTasks(mine: Map<string, Client>, now: Date): HomeTask[] {
+  return readManualTasks().map((m) => {
+    const c = m.clientId ? (mine.get(m.clientId) ?? customerById(m.clientId)) : undefined
+    const bits = [m.priority === 'high' ? 'High priority' : m.priority === 'low' ? 'Low priority' : '', m.note ?? '', m.remind ? 'Reminder on' : ''].filter(Boolean)
+    return task(
+      {
+        id: `manual-${m.id}`,
+        kind: 'manual',
+        title: m.title,
+        client: c,
+        why: bits.join(' · ') || `Added ${format(parseISO(m.createdAt), 'd MMM')}`,
+        due: manualDue(m),
+        timed: !!m.time,
+        weight: PRIORITY_WEIGHT[m.priority],
+        actions: c ? [{ icon: 'open', label: 'Open', to: c360(c), primary: m.priority === 'high' }, call(c)] : [],
+        manual: m,
+      },
+      now,
+    )
+  })
 }
 
 /** The six steps from a new user to an invested client, and how far they've got */
@@ -334,6 +375,11 @@ export function buildTasks(s: HomeSnapshot, now: Date, logs: Record<string, Meet
     const c = mine.get(o.client.id)!
     out.push(task({ id: `overdue-${c.id}`, kind: 'overdue', title: `Catch up with ${first(c)}`, client: c, why: `No contact for ${o.days} days · ${c.segment} clients get a call at least every ${NO_CONTACT_DAYS[c.segment]} days`, due: o.slot, timed: true, actions: [{ icon: 'schedule', label: `Schedule ${format(o.slot, isSameDay(o.slot, now) ? 'h:mm a' : 'EEE h:mm a')}`, to: schedule(c, 'Catch-up call', o.slot.toISOString()), primary: true }, call(c)] }, now))
   }
+
+  // Tasks the RM added by hand
+  out.push(...manualTasks(mine, now))
+  // Client emails waiting on a reply, most urgent first (capped so email doesn't crowd the day)
+  out.push(...emailTasks(mine, now))
 
   return out.sort((a, b) => b.score - a.score || (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity))
 }

@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/sidebar'
 import { DashboardSwitcher } from '@/components/layout/DashboardSwitcher'
 import { UserMenu } from '@/components/layout/UserMenu'
+import { InboxBadge } from '@/features/inbox/InboxBadge'
 import { useAuth } from '@/hooks/useAuth'
 import { dashboardFor } from '@/lib/dashboards'
 import { NAV_SECTIONS, isNodeActive } from '@/lib/navigation'
@@ -111,6 +112,7 @@ function ModuleItem({ node, pathname }: { node: NavNode; pathname: string }) {
             <span>{node.title}</span>
           </Link>
         </SidebarMenuButton>
+        {node.id === 'inbox' && <InboxBadge />}
       </SidebarMenuItem>
     )
   }

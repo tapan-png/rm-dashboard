@@ -33,6 +33,7 @@ const HouseViewPage = lazy(() => import('@/pages/HouseViewPage').then((m) => ({ 
 const ResourcesPage = lazy(() => import('@/pages/ResourcesPage').then((m) => ({ default: m.ResourcesPage })))
 const ResearchProductsPage = lazy(() => import('@/pages/ResearchProductsPage').then((m) => ({ default: m.ResearchProductsPage })))
 const ResearchProductPage = lazy(() => import('@/pages/ResearchProductPage').then((m) => ({ default: m.ResearchProductPage })))
+const InboxPage = lazy(() => import('@/pages/InboxPage').then((m) => ({ default: m.InboxPage })))
 const ResearchSecurityPage = lazy(() => import('@/pages/ResearchSecurityPage').then((m) => ({ default: m.ResearchSecurityPage })))
 
 function PageSkeleton() {
@@ -78,6 +79,11 @@ const BUILT_PAGES: Record<string, ReactNode> = {
     ]),
   ),
   calendar: <CalendarPage />,
+  inbox: (
+    <Suspense fallback={<PageSkeleton />}>
+      <InboxPage />
+    </Suspense>
+  ),
   calculators: <CalculatorsPage />,
   'orders-book': (
     <Suspense fallback={<PageSkeleton />}>
