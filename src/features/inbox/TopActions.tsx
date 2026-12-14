@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addDays, parseISO, setHours, startOfDay } from 'date-fns'
 import { Check, ChevronDown, Clock, X } from 'lucide-react'
@@ -44,6 +44,23 @@ export function TopActions({
 }) {
   const [expanded, setExpanded] = useState(false)
   const listRef = useRef<HTMLElement>(null)
+  const pinRef = useRef<HTMLDivElement>(null)
+  // Pinned once the action rows have scrolled up under the title line
+  const [pinned, setPinned] = useState(false)
+  useEffect(() => {
+    const check = () => {
+      const pin = pinRef.current?.getBoundingClientRect()
+      const list = listRef.current?.getBoundingClientRect()
+      setPinned(!!pin && !!list && list.top < pin.bottom - 1)
+    }
+    check()
+    window.addEventListener('scroll', check, { passive: true })
+    window.addEventListener('resize', check)
+    return () => {
+      window.removeEventListener('scroll', check)
+      window.removeEventListener('resize', check)
+    }
+  }, [])
   if (actions.length === 0)
     return (
       <section className="shrink-0 rounded-xl border px-4 py-3 text-sm text-muted-foreground" aria-label="Top actions from email">
@@ -63,8 +80,8 @@ export function TopActions({
   return (
     <>
       {/* Only this title line stays pinned under the top bar; the actions below scroll with the page */}
-      <div className="sticky top-16 z-20 -mx-1 bg-background px-1 pt-2">
-      <div className="flex items-center justify-between gap-3 rounded-t-xl border bg-card px-4 py-2.5">
+      <div ref={pinRef} className="sticky top-16 z-20 -mx-1 bg-background px-1 pt-2">
+      <div className={cn('flex items-center justify-between gap-3 border bg-card px-4 py-2.5', pinned ? 'rounded-xl shadow-sm' : 'rounded-t-xl')}>
         <h2 className="text-base font-medium">
           Top actions from email <span className="font-normal text-muted-foreground tabular-nums">· {actions.length}</span>
         </h2>
