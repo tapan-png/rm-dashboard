@@ -990,4 +990,38 @@ const SPECS: ThreadSpec[] = [
   },
 ]
 
-export const MOCK_THREADS: MockThread[] = SPECS.map(build)
+/**
+ * Keep the demo inbox realistic but calm: only a few client emails are past
+ * their reply time. The rest either got a quick holding reply from the RM or
+ * arrived earlier today and are still within the 24-hour target.
+ */
+const KEEP_OVERDUE = new Set(['e-08', 'e-24', 'e-26'])
+const INTERNAL = /@billions\.example$/
+
+function calm(t: MockThread, i: number): MockThread {
+  const last = t.messages[t.messages.length - 1]
+  const waiting = t.folder === 'inbox' && !last.outgoing && !INTERNAL.test(last.from.email) && !BULK_SENDERS.includes(last.from.email)
+  if (!waiting || KEEP_OVERDUE.has(t.id)) return t
+  const first = last.from.name.split(' ')[0]
+  // About a third got a quick holding reply already
+  if (i % 3 === 0) {
+    const reply: EmailMessage = {
+      id: `${t.id}-m${t.messages.length + 1}`,
+      threadId: t.id,
+      from: RM,
+      to: [last.from],
+      at: new Date(Math.max(new Date(last.at).getTime() + 45 * 60000, NOW.getTime() - 60 * 60000)).toISOString(),
+      subject: `Re: ${t.subject}`,
+      body: `Hi ${first},\n\nThanks for writing in. I'm on it and will come back to you with the details shortly.\n\n${SIGN}`,
+      outgoing: true,
+    }
+    return { ...t, messages: [...t.messages, reply], unread: false }
+  }
+  // The rest arrived in the last few hours, so they're still within the reply time
+  const hoursAgo = 1 + (i % 5) * 0.75
+  const at = new Date(NOW.getTime() - hoursAgo * 3600000)
+  const earlier = t.messages.slice(0, -1).map((m) => (new Date(m.at) >= at ? { ...m, at: new Date(at.getTime() - 3600000).toISOString() } : m))
+  return { ...t, messages: [...earlier, { ...last, at: at.toISOString() }] }
+}
+
+export const MOCK_THREADS: MockThread[] = SPECS.map(build).map(calm)
