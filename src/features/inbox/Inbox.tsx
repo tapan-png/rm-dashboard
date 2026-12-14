@@ -234,10 +234,11 @@ export function Inbox() {
         </Button>
       </div>
 
+      {/* The page scrolls the title away; top actions and the mail panes then stay pinned under the top bar, each pane scrolling on its own */}
+      <div className="flex flex-col gap-4 bg-background lg:sticky lg:top-16 lg:z-10 lg:h-[calc(100svh-5rem)] lg:pt-4">
       {threads && <TopActions actions={actions} threads={byId} now={now} onOpen={openThread} onReply={replyWithSuggestion} onAddLead={addLeadFrom} />}
 
-      {/* The page scrolls the header and top actions away, then the mail panes stick under the top bar and scroll on their own */}
-      <div className="flex min-h-[32rem] overflow-hidden rounded-xl border bg-card lg:sticky lg:top-20 lg:z-10 lg:h-[calc(100svh-6rem)] lg:min-h-[28rem]">
+      <div className="flex min-h-[32rem] flex-1 overflow-hidden rounded-xl border bg-card lg:min-h-[20rem]">
         <FolderRail
           className="hidden w-52 shrink-0 border-r lg:flex"
           view={view}
@@ -303,6 +304,7 @@ export function Inbox() {
             </div>
           )}
         </div>
+      </div>
       </div>
 
       <ComposeDialog
