@@ -1,7 +1,7 @@
 /**
  * Every asset type a client can track on Billions, as in the app's Track your
- * assets: the ones linked with an OTP (Account Aggregator through Finvu, MF
- * Central, EPFO, the NPS CRA) and the ones added by hand.
+ * assets: the ones linked with an OTP (MF Central, Account Aggregator through
+ * Finvu, EPFO) and the ones added by hand.
  */
 import { Banknote, Building2, CandlestickChart, Coins, Globe, Landmark, type LucideIcon, Package, PiggyBank, Receipt, Shield, Umbrella, Wallet } from 'lucide-react'
 import type { LinkedAccount, PortfolioHolding } from '@/types/portfolio'
@@ -20,10 +20,10 @@ export interface LinkedType {
 }
 
 export const LINKED_TYPES: LinkedType[] = [
-  { id: 'mf', label: 'Mutual funds', covers: 'Every fund house, bought through any app or distributor', via: 'MF Central (CAMS and KFintech)', icon: PiggyBank, aa: false },
+  { id: 'mf', label: 'Mutual funds', covers: 'Every fund house, bought through any app or distributor', via: 'MF Central, then Account Aggregator', icon: PiggyBank, aa: true },
   { id: 'stocks', label: 'Stocks & ETFs', covers: 'Demats at CDSL and NSDL, with gold bonds, REITs and bonds', via: 'Account Aggregator', icon: CandlestickChart, aa: true },
   { id: 'bank', label: 'Bank accounts & FDs', covers: 'Savings, current accounts and fixed deposits', via: 'Account Aggregator', icon: Landmark, aa: true },
-  { id: 'nps', label: 'NPS', covers: 'Tier 1 and Tier 2, by PRAN', via: 'Account Aggregator (Protean CRA)', icon: Umbrella, aa: true },
+  { id: 'nps', label: 'NPS', covers: 'Tier 1 and Tier 2, found on their mobile', via: 'Account Aggregator (Protean CRA)', icon: Umbrella, aa: true },
   { id: 'epf', label: 'EPF', covers: 'Provident fund with every employer, by UAN', via: 'EPFO', icon: Wallet, aa: false },
   { id: 'insurance', label: 'Insurance policies', covers: 'Life and health cover, from the insurance repository or a policy number', via: 'Account Aggregator or the insurer', icon: Shield, aa: true },
 ]
@@ -117,7 +117,7 @@ export function manualHoldings(id: ManualTypeId, holdings: PortfolioHolding[]) {
   return holdings.filter((h) => h.source === 'manual' && typeOfHolding(h) === id)
 }
 
-export const maskMobile = (mobile: string) => `+91 ••••• ${mobile.slice(5)}`
+export const maskMobile = (mobile: string) => `+91 ••••• ${mobile.slice(-4)}`
 export const maskPan = (pan: string) => `${pan.slice(0, 5)}••••${pan.slice(-1)}`
 
 export const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/

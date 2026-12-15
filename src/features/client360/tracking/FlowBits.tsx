@@ -133,43 +133,13 @@ function OtpBoxes({ value, onChange, onEnter, invalid, describedBy }: { value: s
   )
 }
 
-/**
- * Send an OTP to the client's phone and enter the code they read out. Any
- * 6-digit code works in the demo.
- */
-export function OtpStep({
-  step,
-  total,
-  title,
-  sender,
-  what,
-  mobile,
-  clientFirst,
-  verifyLabel = 'Verify',
-  onBack,
-  onVerified,
-  footer,
-}: {
-  step?: number
-  total?: number
-  title: string
-  /** Who sends the OTP: Finvu, MF Central, EPFO… */
-  sender: string
-  /** What it's for, shown before sending */
-  what: ReactNode
-  /** Masked mobile */
-  mobile: string
-  clientFirst: string
-  verifyLabel?: string
-  onBack?: () => void
-  onVerified: () => void
-  footer?: ReactNode
-}) {
-  const [sent, setSent] = useState(false)
+/** Code entry, resend timer and verifying, shared by every OTP screen */
+export function useOtp(onVerified: () => void, autoSend = true) {
+  const [sent, setSent] = useState(autoSend)
   const [sending, setSending] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
-  const [left, setLeft] = useState(0)
+  const [left, setLeft] = useState(autoSend ? 30 : 0)
   const [verifying, setVerifying] = useState(false)
   useEffect(() => {
     if (left <= 0) return
@@ -197,70 +167,219 @@ export function OtpStep({
       onVerified()
     }, 700)
   }
+  const change = (v: string) => {
+    setCode(v)
+    if (error) setError('')
+  }
+  return { sent, sending, code, error, left, verifying, send, verify, change }
+}
+type Otp = ReturnType<typeof useOtp>
+
+/** "Ask Priya for the code", the six boxes, the error and the resend timer */
+export function OtpEntry({ otp, mobile, clientFirst, id = 'otp' }: { otp: Otp; mobile: string; clientFirst: string; id?: string }) {
+  return (
+    <div className="space-y-3">
+      <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900">
+        Ask {clientFirst} for the code sent to <span className="font-medium tabular-nums">{mobile}</span>.
+      </p>
+      <OtpBoxes value={otp.code} onChange={otp.change} onEnter={otp.verify} invalid={!!otp.error} describedBy={otp.error ? `${id}-error` : undefined} />
+      {otp.error ? (
+        <p id={`${id}-error`} className="text-xs text-destructive">
+          {otp.error}
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">Any 6-digit code works in this demo.</p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {otp.left > 0 ? (
+          <>Didn’t get it? Resend in 0:{String(otp.left).padStart(2, '0')}</>
+        ) : (
+          <button type="button" className="font-medium text-brand-700 underline-offset-2 hover:underline" onClick={otp.send} disabled={otp.sending}>
+            {otp.sending ? 'Sending…' : 'Resend OTP'}
+          </button>
+        )}
+      </p>
+    </div>
+  )
+}
+
+/**
+ * The OTP the client receives, which the RM enters as they read it out. The
+ * code is sent as the step opens, as in the app. Any 6-digit code works in the demo.
+ */
+export function OtpStep({
+  step,
+  total,
+  title,
+  what,
+  mobile,
+  clientFirst,
+  verifyLabel = 'Verify',
+  onBack,
+  onVerified,
+  footer,
+  extra,
+}: {
+  step?: number
+  total?: number
+  title: string
+  /** Who sent it and what it's for */
+  what: ReactNode
+  /** Masked mobile */
+  mobile: string
+  clientFirst: string
+  verifyLabel?: string
+  onBack?: () => void
+  onVerified: () => void
+  footer?: ReactNode
+  /** Other actions next to Verify, such as Skip */
+  extra?: ReactNode
+}) {
+  const otp = useOtp(onVerified)
   return (
     <div className="space-y-4">
       <StepHead step={step} total={total} title={title}>
-        {sent ? (
-          <>
-            {sender} sent a 6-digit code to {mobile}.
-          </>
-        ) : (
-          what
-        )}
+        {what}
       </StepHead>
-      {!sent ? (
-        <div className="rounded-lg bg-muted/50 px-3 py-3 text-sm">
-          <p>
-            The code goes to <span className="font-medium tabular-nums">{mobile}</span>. Keep {clientFirst} on the call to read it out.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900">
-            Ask {clientFirst} for the 6-digit code sent to <span className="font-medium tabular-nums">{mobile}</span>.
-          </p>
-          <OtpBoxes
-            value={code}
-            onChange={(v) => {
-              setCode(v)
-              if (error) setError('')
-            }}
-            onEnter={verify}
-            invalid={!!error}
-            describedBy={error ? 'otp-error' : undefined}
-          />
-          {error ? (
-            <p id="otp-error" className="text-xs text-destructive">
-              {error}
-            </p>
-          ) : (
-            <p className="text-xs text-muted-foreground">Any 6-digit code works in this demo.</p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            {left > 0 ? (
-              <>Didn’t get it? Resend in 0:{String(left).padStart(2, '0')}</>
-            ) : (
-              <button type="button" className="font-medium text-brand-700 underline-offset-2 hover:underline" onClick={send}>
-                Resend code
-              </button>
-            )}
-          </p>
-        </div>
-      )}
+      <OtpEntry otp={otp} mobile={mobile} clientFirst={clientFirst} />
       {footer}
       <StepActions onBack={onBack}>
-        {sent ? (
-          <Button type="button" onClick={verify} disabled={verifying}>
-            {verifying && <Loader2 className="animate-spin" />}
-            {verifyLabel}
-          </Button>
-        ) : (
-          <Button type="button" onClick={send} disabled={sending}>
-            {sending && <Loader2 className="animate-spin" />}
-            Send OTP
-          </Button>
-        )}
+        {extra}
+        <Button type="button" onClick={otp.verify} disabled={otp.verifying}>
+          {otp.verifying && <Loader2 className="animate-spin" />}
+          {verifyLabel}
+        </Button>
       </StepActions>
+    </div>
+  )
+}
+
+/* ---------- MF Central ---------- */
+
+/** The three things the client does on MF Central, as the app lists them */
+export const MF_STEPS = ['Enter OTP on MF Central', 'Select ‘All AMCs’ and Generate QR', 'Select ‘Download QR’']
+
+/** The MF Central website, framed, with which of its three steps this is */
+export function McFrame({ step, children }: { step: number; children: ReactNode }) {
+  return (
+    <div className="overflow-hidden rounded-lg border">
+      <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-2">
+        <span className="flex items-center gap-2 text-sm font-semibold text-brand-700">
+          <span className="size-4 rounded-sm bg-brand-700" aria-hidden />
+          MF Central
+        </span>
+        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+          <Lock className="size-3" />
+          mfcentral.com
+        </span>
+      </div>
+      <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">
+        <span className="font-medium tracking-wide">
+          STEP {step} OF {MF_STEPS.length}
+        </span>{' '}
+        · {MF_STEPS[step - 1]}
+      </p>
+      <div className="space-y-3 px-3 py-4">{children}</div>
+    </div>
+  )
+}
+
+/** The consolidated account statement QR that MF Central generates. Drawn, not real. */
+export function CasQr({ size = 136 }: { size?: number }) {
+  const [cells] = useState(() => {
+    let seed = 7
+    const rnd = () => {
+      seed = (seed * 9301 + 49297) % 233280
+      return seed / 233280
+    }
+    const out: [number, number][] = []
+    for (let y = 0; y < 25; y++)
+      for (let x = 0; x < 25; x++) {
+        if ((x < 8 && y < 8) || (x > 16 && y < 8) || (x < 8 && y > 16)) continue
+        if (rnd() > 0.52) out.push([x, y])
+      }
+    return out
+  })
+  const finder = (x: number, y: number) => (
+    <g key={`${x}-${y}`}>
+      <path d={`M${x} ${y}h7v7h-7z M${x + 1} ${y + 1}v5h5v-5z`} fillRule="evenodd" />
+      <rect x={x + 2} y={y + 2} width={3} height={3} />
+    </g>
+  )
+  return (
+    <svg width={size} height={size} viewBox="-1 -1 27 27" className="fill-foreground" role="img" aria-label="CAS QR code" shapeRendering="crispEdges">
+      <rect x={-1} y={-1} width={27} height={27} className="fill-background" />
+      {cells.map(([x, y]) => (
+        <rect key={`${x}.${y}`} x={x} y={y} width={1} height={1} />
+      ))}
+      {finder(0, 0)}
+      {finder(18, 0)}
+      {finder(0, 18)}
+    </svg>
+  )
+}
+
+/* ---------- Account Aggregator: finding and picking accounts ---------- */
+
+/** Finvu looking for accounts on the client's mobile. Moves on by itself. */
+export function FindingStep({ title, detail, onDone }: { title: string; detail: ReactNode; onDone: () => void }) {
+  const doneRef = useRef(onDone)
+  useEffect(() => {
+    doneRef.current = onDone
+  })
+  useEffect(() => {
+    const t = setTimeout(() => doneRef.current(), 1300)
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <div className="flex flex-col items-center gap-3 py-10 text-center" aria-live="polite">
+      <Loader2 className="size-8 animate-spin text-brand-700" />
+      <h3 className="text-base font-medium">{title}</h3>
+      <p className="text-sm text-muted-foreground">{detail}</p>
+      <AaFooter />
+    </div>
+  )
+}
+
+export interface PickItem {
+  key: string
+  name: string
+  detail: string
+}
+export interface PickGroup {
+  key: string
+  typeId: LinkedTypeId
+  institution: string
+  /** Not yet linked with Finvu, so the institution sends its own OTP after approval */
+  needsOtp: boolean
+  items: PickItem[]
+}
+
+/** Accounts Finvu found, grouped by institution, each with a tick */
+export function AccountGroups({ groups, isOn, onToggle }: { groups: PickGroup[]; isOn: (key: string) => boolean; onToggle: (key: string) => void }) {
+  return (
+    <div className="space-y-3">
+      {groups.map((g) => (
+        <div key={g.key} className="overflow-hidden rounded-lg border">
+          <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
+            <span className="min-w-0 truncate text-sm font-semibold">{g.institution}</span>
+            <span className={cn('shrink-0 rounded px-1.5 py-px text-xs', g.needsOtp ? 'bg-caution-100 text-caution-800' : 'bg-muted text-muted-foreground')}>{g.needsOtp ? 'Needs OTP' : 'Linked'}</span>
+          </div>
+          <ul className="divide-y">
+            {g.items.map((it) => (
+              <li key={it.key}>
+                <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-muted/40">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{it.name}</span>
+                    {it.detail && <span className="block text-xs text-muted-foreground">{it.detail}</span>}
+                  </span>
+                  <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={isOn(it.key)} onChange={() => onToggle(it.key)} aria-label={`Track ${it.name}, ${g.institution}`} />
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </div>
   )
 }
@@ -268,20 +387,18 @@ export function OtpStep({
 /* ---------- Account Aggregator consent ---------- */
 
 const AA_DATA: Partial<Record<LinkedTypeId, string>> = {
-  stocks: 'Equities, ETFs, bonds and REITs: holdings',
-  bank: 'Deposits (savings, current, FD): balances and transactions',
+  mf: 'Mutual fund folios: units and transactions',
+  stocks: 'Demat holdings: stocks, ETFs, gold bonds and REITs',
+  bank: 'Bank accounts and FDs: balances and transactions',
   nps: 'NPS: holdings and contributions',
   insurance: 'Insurance policies: cover and premiums',
 }
 
-/** The consent artefact the client approves with Finvu, as the AA shows it */
+/** The consent the client approves on Finvu, as the app shows it */
 export function ConsentCard({ types, renew }: { types: LinkedTypeId[]; renew?: boolean }) {
   const aa = types.filter((t) => AA_DATA[t])
   const [until] = useState(() => format(addYears(new Date(), 1), 'd MMM yyyy'))
   const rows: [string, ReactNode][] = [
-    ['Requested by', 'Billions (financial information user)'],
-    ['Account Aggregator', 'Finvu'],
-    ['Purpose', 'Wealth management: show all their assets in one place and advise on them'],
     [
       'Data shared',
       <ul key="d" className="space-y-0.5">
@@ -290,10 +407,9 @@ export function ConsentCard({ types, renew }: { types: LinkedTypeId[]; renew?: b
         ))}
       </ul>,
     ],
-    ['Frequency', 'Once a day, read-only'],
-    ['Data from', 'Last 12 months'],
-    [renew ? 'Renewed till' : 'Valid till', `${until} (1 year)`],
-    ['Kept for', '1 year after it’s fetched'],
+    [renew ? 'Renewed till' : 'Valid till', until],
+    ['Updates', 'Daily'],
+    ['Purpose', 'Wealth tracking on Billions'],
   ]
   return (
     <div className="rounded-lg border">
@@ -303,7 +419,7 @@ export function ConsentCard({ types, renew }: { types: LinkedTypeId[]; renew?: b
       </p>
       <dl className="divide-y text-sm">
         {rows.map(([k, v]) => (
-          <div key={k} className="grid grid-cols-[8.5rem_1fr] gap-3 px-3 py-2">
+          <div key={k} className="grid grid-cols-[7rem_1fr] gap-3 px-3 py-2">
             <dt className="text-xs text-muted-foreground">{k}</dt>
             <dd>{v}</dd>
           </div>
@@ -387,7 +503,7 @@ export function Discovery({ jobs, onDone }: { jobs: DiscoveryJob[]; onDone: () =
 /* ---------- Result ---------- */
 
 /** Accounts found, value per asset type, and what wasn't found */
-export function ResultSummary({ jobs, clientFirst, renewed = [] }: { jobs: DiscoveryJob[]; clientFirst: string; renewed?: LinkedTypeId[] }) {
+export function ResultSummary({ jobs, clientFirst, renewed = [], notes = [] }: { jobs: DiscoveryJob[]; clientFirst: string; renewed?: LinkedTypeId[]; notes?: string[] }) {
   const byType = new Map<LinkedTypeId, FoundAccount[]>()
   jobs.forEach((j) => byType.set(j.typeId, [...(byType.get(j.typeId) ?? []), ...j.found]))
   const found = [...byType.entries()].filter(([, f]) => f.length)
@@ -440,6 +556,11 @@ export function ResultSummary({ jobs, clientFirst, renewed = [] }: { jobs: Disco
           </tbody>
         </table>
       )}
+      {notes.map((n) => (
+        <p key={n} className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900">
+          {n}
+        </p>
+      ))}
       {renewed.length > 0 && <p className="rounded-lg bg-positive-100 px-3 py-2 text-sm text-positive-900">Consent renewed for {renewed.map((t) => lowerLabel(t)).join(' and ')} till {until}.</p>}
       {missing.length > 0 && (
         <div className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
@@ -447,7 +568,7 @@ export function ResultSummary({ jobs, clientFirst, renewed = [] }: { jobs: Disco
           <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
             {missing.map((j) => (
               <li key={j.id}>
-                {TYPE_LABEL[j.typeId]} at {j.source}: nothing on this mobile and PAN. {j.typeId === 'nps' ? 'Try again with their PRAN.' : j.typeId === 'insurance' ? 'Add a policy by its number instead.' : 'They may hold it under another number.'}
+                {TYPE_LABEL[j.typeId]} at {j.source}: nothing on this mobile and PAN. {j.typeId === 'nps' ? 'Their PRAN may be registered with another mobile.' : j.typeId === 'insurance' ? 'Add a policy by its number instead.' : 'They may hold it under another number.'}
               </li>
             ))}
           </ul>
