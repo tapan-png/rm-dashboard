@@ -272,6 +272,24 @@ const EQUITY_CATS: Record<string, { large: number; mid: number; small: number }>
 }
 
 /** Top holdings, sector and market-cap split, and portfolio ratios for a fund */
+/** A fund's exit load, from the product sheet when Billions has one, otherwise the category norm */
+export function exitLoadOf(s: Security): string {
+  const p = shelfProductOf(s)
+  if (p?.exitLoad) return p.exitLoad
+  if (s.assetClass === 'debt') return s.category === 'Liquid' ? 'Graded, up to 0.007% within 7 days' : 'Nil'
+  if (s.category === 'ELSS') return 'Nil · 3-year lock-in'
+  if (s.category === 'Arbitrage') return '0.25% within 30 days'
+  if (s.category === 'Index funds' || s.category === 'ETFs') return 'Nil'
+  if (s.assetType === 'aif') return s.aifCategory === 'II' ? 'Closed-ended; no early exit' : '2% within 12 months'
+  return '1% if redeemed within 1 year'
+}
+
+/** True when a fund can be redeemed any time at no charge (a lock-in doesn't count as free) */
+export function hasNoExitLoad(s: Security): boolean {
+  if (!['mf', 'sif', 'pms', 'aif'].includes(s.assetType)) return false
+  return /^(nil|none)$/i.test(exitLoadOf(s).trim())
+}
+
 export function fundPortfolio(s: Security): FundPortfolio {
   const p = shelfProductOf(s)
   const rnd = seeded(s.id + ':pf')
@@ -370,9 +388,7 @@ export function fundPortfolio(s: Security): FundPortfolio {
     if (f?.shortPct !== undefined) ratios.push({ label: 'Short exposure', value: formatPct(f.shortPct, 0) })
   }
 
-  const exitLoad =
-    p?.exitLoad ??
-    (debt ? (s.category === 'Liquid' ? 'Graded, up to 0.007% within 7 days' : 'Nil') : s.category === 'ELSS' ? 'Nil · 3-year lock-in' : s.category === 'Arbitrage' ? '0.25% within 30 days' : s.assetType === 'aif' ? (s.aifCategory === 'II' ? 'Closed-ended; no early exit' : '2% within 12 months') : '1% if redeemed within 1 year')
+  const exitLoad = exitLoadOf(s)
   const manager = p?.manager ?? MANAGERS[Math.floor(rnd() * MANAGERS.length)]
   const facts: FactRow[] = [
     { label: s.assetType === 'aif' && s.aifCategory === 'II' ? 'Fund size' : 'AUM', value: formatCr(s.sizeCr) },

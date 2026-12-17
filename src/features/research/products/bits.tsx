@@ -1,4 +1,5 @@
-import { BadgeCheck, Star } from 'lucide-react'
+import { BadgeCheck, DoorOpen, Star } from 'lucide-react'
+import { hasNoExitLoad } from './securityData'
 import { cn } from '@/lib/utils'
 import type { ResearchAction, Security } from '@/types/research'
 
@@ -78,15 +79,22 @@ export function ReturnCell({ value, benchmark }: { value: number | null; benchma
   )
 }
 
-/** The "Billions pick" marker */
-export function BillionsBadges({ s, compact }: { s: Pick<Security, 'recommended' | 'productId'>; compact?: boolean }) {
-  if (!s.recommended) return null
+/** The "Billions pick" and "No exit load" markers */
+export function BillionsBadges({ s, compact }: { s: Security; compact?: boolean }) {
+  const free = hasNoExitLoad(s)
+  if (!s.recommended && !free) return null
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       {s.recommended && (
         <span className="inline-flex items-center gap-1 rounded-full bg-brand-1000 px-2 py-px text-xs font-medium text-primary-foreground" title="On Billions’ recommended list for this category">
           <BadgeCheck className="size-3" aria-hidden />
           {compact ? 'Pick' : 'Billions pick'}
+        </span>
+      )}
+      {free && (
+        <span className="inline-flex items-center gap-1 rounded-full bg-positive-100 px-2 py-px text-xs font-medium text-positive-900" title="Can be redeemed any time with no exit load">
+          <DoorOpen className="size-3" aria-hidden />
+          No exit load
         </span>
       )}
     </span>

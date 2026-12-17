@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { BadgeCheck, Search, SearchX, Trophy, X } from 'lucide-react'
+import { BadgeCheck, DoorOpen, Search, SearchX, Trophy, X } from 'lucide-react'
 import { getSecurities } from '@/api/research'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { RESEARCH_ACTIONS, type Security } from '@/types/research'
 import { ActionPill, Signed } from './bits'
+import { hasNoExitLoad } from './securityData'
 import { HowWeScore } from './HowWeScore'
 import { categoriesForPage, inPage, type ResearchPage } from './researchPages'
 import { SecurityTable } from './SecurityTable'
@@ -45,6 +46,7 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
   const action = params.get('action') ?? 'all'
   const onlyPicks = params.get('picks') === '1'
   const onlyTop = params.get('top') === '1'
+  const onlyFree = params.get('noexit') === '1'
 
   const set = (key: string, value: string | null) => {
     const next = new URLSearchParams(params)
@@ -53,7 +55,7 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
     setParams(next, { replace: true })
   }
   const clearFilters = () => setParams(cat === categories[0]?.name ? {} : { cat }, { replace: true })
-  const filtered = !!(q || rating !== 'all' || action !== 'all' || onlyPicks || onlyTop)
+  const filtered = !!(q || rating !== 'all' || action !== 'all' || onlyPicks || onlyTop || onlyFree)
 
   const inCat = useMemo(() => (all ?? []).filter((s) => s.category === cat).sort((a, b) => a.rank - b.rank), [all, cat])
   const rows = useMemo(() => {
@@ -64,9 +66,10 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
       if (action !== 'all' && s.action !== action) return false
       if (onlyPicks && !s.recommended) return false
       if (onlyTop && s.rank > 20) return false
+      if (onlyFree && !hasNoExitLoad(s)) return false
       return true
     })
-  }, [inCat, q, rating, action, onlyPicks, onlyTop])
+  }, [inCat, q, rating, action, onlyPicks, onlyTop, onlyFree])
 
   const picks = inCat.filter((s) => s.recommended).slice(0, 5)
   const lead = inCat[0]
@@ -158,6 +161,7 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
                         {s.name}
                       </Link>
                       <ActionPill action={s.action} />
+                      {hasNoExitLoad(s) && <span className="rounded-full bg-positive-100 px-2 py-px text-xs font-medium text-positive-900">No exit load</span>}
                     </li>
                   ))}
                 </ul>
@@ -170,13 +174,13 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
           <HowWeScore assetType={page.assetType} />
 
           {/* Search and filters stay in view while the table scrolls */}
-          <div className="sticky top-16 z-20 -mx-6 flex flex-wrap items-center gap-2 border-b bg-background px-6 py-3 lg:-mx-8 lg:px-8">
-            <div className="relative w-full sm:w-64">
+          <div className="sticky top-16 z-20 -mx-6 flex items-center gap-2 overflow-x-auto border-b bg-background px-6 py-3 lg:-mx-8 lg:px-8 [&>*]:shrink-0">
+            <div className="relative w-48 lg:w-64">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input value={q} onChange={(e) => set('q', e.target.value)} placeholder={`Search ${page.noun}`} className="pl-8" aria-label={`Search ${page.noun}`} />
             </div>
             <Select value={rating} onValueChange={(v) => set('rating', v)}>
-              <SelectTrigger className="w-40" aria-label="Rating">
+              <SelectTrigger className="w-36" aria-label="Rating">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -188,7 +192,7 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
               </SelectContent>
             </Select>
             <Select value={action} onValueChange={(v) => set('action', v)}>
-              <SelectTrigger className="w-36" aria-label="Call">
+              <SelectTrigger className="w-32" aria-label="Call">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -202,13 +206,16 @@ export function ProductResearch({ page }: { page: ResearchPage }) {
             </Select>
             <FilterToggle on={onlyTop} onClick={() => set('top', onlyTop ? null : '1')} icon={<Trophy />} label="Top 20 only" />
             <FilterToggle on={onlyPicks} onClick={() => set('picks', onlyPicks ? null : '1')} icon={<BadgeCheck />} label="Billions picks" />
+            {page.assetType !== 'stocks' && page.assetType !== 'bonds' && page.assetType !== 'gold' && page.assetType !== 'global' && (
+              <FilterToggle on={onlyFree} onClick={() => set('noexit', onlyFree ? null : '1')} icon={<DoorOpen />} label="No exit load" />
+            )}
             {filtered && (
               <Button variant="ghost" size="sm" onClick={clearFilters}>
                 <X />
                 Clear
               </Button>
             )}
-            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+            <span className="ml-auto pl-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
               {rows.length === inCat.length ? `${inCat.length} ${page.noun}` : `${rows.length} of ${inCat.length}`}
             </span>
           </div>

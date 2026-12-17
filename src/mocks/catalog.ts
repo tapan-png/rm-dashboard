@@ -58,7 +58,13 @@ function toProduct(s: Security): Product {
     minSip: 500,
     costPct: s.costPct ?? 0.8,
     costRegularPct: s.costPct,
-    exitLoad: debt ? 'None' : s.category === 'Gold FoF' ? '1% if redeemed within 15 days' : EQUITY_EXIT,
+    exitLoad:
+      s.category === 'Liquid' ? 'Graded, up to 0.007% within 7 days'
+      : debt || s.category === 'Index funds' ? 'None'
+      : s.category === 'Arbitrage' ? '0.25% within 30 days'
+      : s.category === 'ELSS' ? 'Nil · 3-year lock-in'
+      : s.category === 'Gold FoF' ? '1% if redeemed within 15 days'
+      : EQUITY_EXIT,
     lockIn: s.category === 'ELSS' ? '3 years' : undefined,
     returns: { y1: s.returns.y1, y3: s.returns.y3, y5: s.returns.y5, y10: null, sinceLaunch: s.returns.y3 ?? s.returns.y1 },
     benchmarkReturns: s.benchmarkReturns,
