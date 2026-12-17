@@ -93,6 +93,27 @@ function RoleSelect({ value, onChange, id, locked }: { value: UserRole; onChange
   )
 }
 
+/** Reports-to picker: active team members, keeping a current value that isn't one (e.g. CEO office) */
+function ManagerSelect({ id, value, onChange, users, exclude }: { id: string; value: string; onChange: (v: string) => void; users: TeamUser[]; exclude?: string }) {
+  const people = users.filter((u) => u.status === 'active' && u.name !== exclude && u.role !== 'associate-rm').sort((a, b) => ROLE_ORDER.indexOf(b.role) - ROLE_ORDER.indexOf(a.role) || a.name.localeCompare(b.name))
+  const known = !value || people.some((u) => u.name === value)
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue placeholder="Choose a manager" />
+      </SelectTrigger>
+      <SelectContent>
+        {!known && <SelectItem value={value}>{value}</SelectItem>}
+        {people.map((u) => (
+          <SelectItem key={u.id} value={u.name}>
+            {u.name} <span className="text-muted-foreground">· {ROLES[u.role].label}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 /** One host for every User Management dialog */
 export function UserDialog({ kind, user, users, me, onClose, onSaved }: { kind: DialogKind | null; user?: TeamUser; users: TeamUser[]; me: string; onClose: () => void; onSaved: () => void }) {
   const done = () => {
@@ -102,8 +123,8 @@ export function UserDialog({ kind, user, users, me, onClose, onSaved }: { kind: 
   return (
     <Dialog open={!!kind} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
-        {kind === 'invite' && <InviteBody me={me} onCancel={onClose} onDone={done} />}
-        {kind === 'edit' && user && <EditBody key={user.id} user={user} me={me} onCancel={onClose} onDone={done} />}
+        {kind === 'invite' && <InviteBody users={users} me={me} onCancel={onClose} onDone={done} />}
+        {kind === 'edit' && user && <EditBody key={user.id} user={user} users={users} me={me} onCancel={onClose} onDone={done} />}
         {kind === 'login' && user && <LoginBody key={user.id} user={user} me={me} onCancel={onClose} onDone={done} />}
         {kind === 'suspend' && user && <SuspendBody key={user.id} user={user} me={me} onCancel={onClose} onDone={done} />}
         {kind === 'remove' && user && <RemoveBody key={user.id} user={user} users={users} me={me} onCancel={onClose} onDone={done} />}
@@ -118,7 +139,7 @@ interface BodyProps {
   onDone: () => void
 }
 
-function InviteBody({ me, onCancel, onDone }: BodyProps) {
+function InviteBody({ users, me, onCancel, onDone }: BodyProps & { users: TeamUser[] }) {
   const [f, setF] = useState({ name: '', email: '', mobile: '', role: 'rm' as UserRole, branch: BRANCHES[0], reportingManager: me, employeeId: '', arn: '', euin: '' })
   const [tried, setTried] = useState(false)
   const { busy, error, run } = useRun(onDone)
@@ -188,7 +209,7 @@ function InviteBody({ me, onCancel, onDone }: BodyProps) {
           </Select>
         </Field>
         <Field id="iv-mgr" label="Reports to">
-          <Input id="iv-mgr" value={f.reportingManager} onChange={(e) => set('reportingManager')(e.target.value)} />
+          <ManagerSelect id="iv-mgr" value={f.reportingManager} onChange={set('reportingManager')} users={users} />
         </Field>
         {needsArn && (
           <>
@@ -207,7 +228,7 @@ function InviteBody({ me, onCancel, onDone }: BodyProps) {
   )
 }
 
-function EditBody({ user, me, onCancel, onDone }: BodyProps & { user: TeamUser }) {
+function EditBody({ user, users, me, onCancel, onDone }: BodyProps & { user: TeamUser; users: TeamUser[] }) {
   const [role, setRole] = useState<UserRole>(user.role)
   const [f, setF] = useState({ name: user.name, employeeId: user.employeeId, branch: user.branch, reportingManager: user.reportingManager, arn: user.arn ?? '', euin: user.euin ?? '' })
   const { busy, error, run } = useRun(onDone)
@@ -254,7 +275,7 @@ function EditBody({ user, me, onCancel, onDone }: BodyProps & { user: TeamUser }
           </Select>
         </Field>
         <Field id="ed-mgr" label="Reports to">
-          <Input id="ed-mgr" value={f.reportingManager} onChange={(e) => set('reportingManager')(e.target.value)} />
+          <ManagerSelect id="ed-mgr" value={f.reportingManager} onChange={set('reportingManager')} users={users} exclude={user.name} />
         </Field>
         {hasBook(role) && (
           <>
