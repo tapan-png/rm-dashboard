@@ -69,7 +69,7 @@ export function talkingPoints(ctx: ClientCtx, extra: { goals: Goal[]; activity: 
   if (last) out.push({ topic: 'In the app', text: `${format(parseISO(last.at), 'd MMM')}: ${last.text.replace(/\.$/, '')}. ${last.signal === 'risk' ? 'Ask what prompted it.' : last.signal === 'interest' ? 'Ask if they want to go ahead.' : 'Ask if they have questions.'}` })
 
   // Money not working
-  if (summary.idleCash >= 1000000) out.push({ topic: 'Cash', text: `${formatCompactINR(summary.idleCash)} sitting in savings at about 3%. A short-term debt fund would earn roughly ${formatCompactINR(summary.idleCash * 0.035)} more a year.` })
+  if (summary.idleCash >= 1000000) out.push({ topic: 'Cash', text: `${formatCompactINR(summary.idleCash)} sitting in savings at about 3%${summary.reservedInBank ? ' (their Cash Reserve left out)' : ''}. A short-term debt fund would earn roughly ${formatCompactINR(summary.idleCash * 0.035)} more a year.` })
   if (summary.maturingSoon > 0) out.push({ topic: 'Cash', text: `${formatCompactINR(summary.maturingSoon)} of FDs and bonds mature soon. Plan where it goes before it lands in savings.` })
 
   // Proposal waiting

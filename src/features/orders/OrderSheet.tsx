@@ -60,24 +60,27 @@ function timeline(o: Order): Step[] {
 export function OrderSheet({
   order,
   batch,
+  stayHere,
   onClose,
   onChanged,
 }: {
   order: Order | null
   batch?: BulkBatch
+  /** Opened from a client's profile: show the bulk order's details instead of a link to the order book */
+  stayHere?: boolean
   onClose: () => void
   onChanged: () => void
 }) {
   return (
     <Sheet open={!!order} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full overflow-y-auto data-[side=right]:sm:max-w-md" onFocusOutside={(e) => e.preventDefault()}>
-        {order && <Body key={order.id + order.status + order.remindedAt} order={order} batch={batch} onChanged={onChanged} />}
+        {order && <Body key={order.id + order.status + order.remindedAt} order={order} batch={batch} stayHere={stayHere} onChanged={onChanged} />}
       </SheetContent>
     </Sheet>
   )
 }
 
-function Body({ order: o, batch, onChanged }: { order: Order; batch?: BulkBatch; onChanged: () => void }) {
+function Body({ order: o, batch, stayHere, onChanged }: { order: Order; batch?: BulkBatch; stayHere?: boolean; onChanged: () => void }) {
   const client = clientById(o.clientId)
   const product = productById(o.productId)
   const [busy, setBusy] = useState<'remind' | 'cancel' | null>(null)
@@ -174,7 +177,16 @@ function Body({ order: o, batch, onChanged }: { order: Order; batch?: BulkBatch;
         </section>
       )}
 
-      {batch && (
+      {batch && stayHere && (
+        <div className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+          <Layers className="mt-0.5 size-4 shrink-0 text-brand-700" />
+          <span className="min-w-0 flex-1">
+            Part of the bulk order <b className="font-medium">{batch.title}</b>
+            <span className="block text-xs text-muted-foreground">Sent {format(parseISO(batch.createdAt), 'd MMM yyyy')}</span>
+          </span>
+        </div>
+      )}
+      {batch && !stayHere && (
         <Link to={`/orders/book?batch=${batch.id}`} className="flex items-center gap-2 rounded-lg border p-3 text-sm hover:bg-muted/50">
           <Layers className="size-4 text-brand-700" />
           <span className="min-w-0 flex-1">

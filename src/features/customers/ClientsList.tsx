@@ -12,7 +12,7 @@ import {
   useTable,
 } from '@tanstack/react-table'
 import { formatDistanceToNowStrict } from 'date-fns'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Layers, Search, Sparkles, Table2, UsersRound, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Layers, Lock, Search, Sparkles, Table2, UsersRound, X } from 'lucide-react'
 import { householdOf } from '@/api/customers'
 import { KpiCard } from '@/components/shared/KpiCard'
 import { Button } from '@/components/ui/button'
@@ -66,6 +66,7 @@ interface Row {
   netWorth: number
   change: number
   xirr: number
+  cash: number
   contact: number
   products: number
 }
@@ -116,6 +117,7 @@ export function ClientsList() {
       netWorth: s.netWorth,
       change: s.change1m ?? -999,
       xirr: s.xirr ?? -999,
+      cash: s.cash.total,
       contact: s.daysSinceContact ?? 99999,
       products: s.families.size,
     }))
@@ -139,10 +141,10 @@ export function ClientsList() {
 
   const exportCsv = () => {
     const pick = rows.filter((r) => selected.size === 0 || selected.has(r.id))
-    const lines = [['Name', 'Stage', 'Mobile', 'Email', 'City', 'Segment', 'Risk profile', 'With Billions (₹)', 'Tracked elsewhere (₹)', 'Last contact (days)'].join(',')]
+    const lines = [['Name', 'Stage', 'Mobile', 'Email', 'City', 'Segment', 'Risk profile', 'With Billions (₹)', 'Tracked elsewhere (₹)', 'Cash available (₹)', 'Kept in Cash Reserve (₹)', 'Last contact (days)'].join(',')]
     for (const { s } of pick) {
       const c = s.client
-      lines.push([c.name, c.stage, c.mobile, c.email, c.city, c.segment, c.riskProfile, s.billions, s.external, s.daysSinceContact ?? ''].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(','))
+      lines.push([c.name, c.stage, c.mobile, c.email, c.city, c.segment, c.riskProfile, s.billions, s.external, s.cash.total, s.cash.reserved, s.daysSinceContact ?? ''].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(','))
     }
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
     const a = document.createElement('a')
@@ -216,6 +218,26 @@ export function ClientsList() {
           header: 'XIRR',
           sortFn: 'basic',
           cell: (c) => <Change value={c.row.original.s.xirr} className="block text-right" />,
+        }),
+        helper.accessor('cash', {
+          header: 'Cash available',
+          sortFn: 'basic',
+          cell: (c) => {
+            const { cash } = c.row.original.s
+            return (
+              <span className="flex flex-col items-end tabular-nums">
+                <span className="font-medium">{cash.total ? formatCompactINR(cash.total) : '–'}</span>
+                {cash.reserved > 0 ? (
+                  <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-caution-1000" title="Kept for a Cash Reserve goal. Don’t withdraw or invest it.">
+                    <Lock className="size-3" aria-hidden />
+                    {formatCompactINR(cash.reserved)} reserved
+                  </span>
+                ) : (
+                  !cash.banksLinked && <span className="text-xs whitespace-nowrap text-muted-foreground">Banks not linked</span>
+                )}
+              </span>
+            )
+          },
         }),
         helper.accessor('contact', {
           header: 'Last contact',
@@ -412,7 +434,7 @@ export function ClientsList() {
                   <TableRow key={hg.id}>
                     {hg.headers.map((h) => {
                       const sorted = h.column.getIsSorted()
-                      const right = ['aum', 'change', 'xirr'].includes(h.column.id)
+                      const right = ['aum', 'change', 'xirr', 'cash'].includes(h.column.id)
                       return (
                         <TableHead key={h.id} className={cn('text-xs', right && 'text-right', h.column.id === 'pick' && 'w-8')}>
                           {h.column.getCanSort() ? (

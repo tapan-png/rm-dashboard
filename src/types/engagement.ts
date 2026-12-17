@@ -24,7 +24,7 @@ export interface AppActivity {
   signal?: 'interest' | 'risk'
 }
 
-export type GoalKind = 'retirement' | 'education' | 'home' | 'wedding' | 'wealth' | 'emergency'
+export type GoalKind = 'retirement' | 'education' | 'home' | 'wedding' | 'wealth' | 'emergency' | 'cash-reserve'
 
 export const GOAL_LABEL: Record<GoalKind, string> = {
   retirement: 'Retirement',
@@ -33,7 +33,14 @@ export const GOAL_LABEL: Record<GoalKind, string> = {
   wedding: 'Child’s wedding',
   wealth: 'Grow wealth',
   emergency: 'Emergency fund',
+  'cash-reserve': 'Cash Reserve',
 }
+
+/**
+ * A Cash Reserve isn't something to grow towards: it's an amount the client
+ * wants kept liquid, so plans, SIP gaps and model blends leave it out.
+ */
+export const isCashReserve = (g: { kind: GoalKind }) => g.kind === 'cash-reserve'
 
 export interface Goal {
   id: string
@@ -42,7 +49,7 @@ export interface Goal {
   name: string
   /** In today's money, ₹ */
   target: number
-  /** Target date, ISO */
+  /** Target date, ISO. For a Cash Reserve, the date to review it. */
   targetDate: string
   /** Value of what's set aside for it today, ₹ */
   current: number
@@ -56,6 +63,10 @@ export interface Goal {
   inflation?: number
   /** Who set it up: the client in the app, or the RM for them */
   setBy?: 'client' | 'rm'
+  /** Cash Reserve: what the money is being kept for */
+  purpose?: string
+  /** Cash Reserve: ids of the cash lines it's kept in (bank accounts first, then liquid products, when not set) */
+  keptIn?: string[]
 }
 
 /** Billions model portfolios (Allocate), built from mutual funds and SIFs */

@@ -20,7 +20,7 @@ import type { Client, LeadInfo, LeadSource } from '@/types/client'
 
 export { allCustomers, customerById, myCustomers, subscribeCustomers } from '@/api/customerStore'
 import type { AppActivity, Goal, ModelPortfolio, Proposal, ProposalBlend, ProposalLine } from '@/types/engagement'
-import { PROPOSAL_DAYS } from '@/types/engagement'
+import { isCashReserve, PROPOSAL_DAYS } from '@/types/engagement'
 import type { AumPoint, LinkedAccount, PortfolioHolding } from '@/types/portfolio'
 import type { ClientProfile, Nominee, PendingChange, RiskRecord } from '@/types/profile'
 import type { PortfolioReport, StatementLog } from '@/types/reports'
@@ -193,6 +193,9 @@ export const goalsOf = (clientId: string): Goal[] => {
     .map((g) => ({ ...g, ...ch.edited[g.id] }))
 }
 
+/** Goals a plan invests towards: everything except Cash Reserves */
+export const planGoalsOf = (clientId: string): Goal[] => goalsOf(clientId).filter((g) => !isCashReserve(g))
+
 export async function saveGoal(goal: Omit<Goal, 'id'> & { id?: string }): Promise<Goal> {
   await delay()
   const ch = goalChanges()
@@ -216,7 +219,11 @@ export async function removeGoal(id: string): Promise<void> {
 export const ALL_ACTIVITY = ACTIVITY
 
 /** Flows the customer started in the app and hasn't finished */
-export const incompleteFlowsOf = (clientId: string) => INCOMPLETE_FLOWS.filter((f) => f.clientId === clientId)
+/** Once the RM or the client moves one along in Onboarding it isn't stuck any more; see api/onboarding.ts */
+export const incompleteFlowsOf = (clientId: string) => {
+  const moved = read<Record<string, { step?: number; withdrawnAt?: string }>>(KEYS.applicationChanges, {})
+  return INCOMPLETE_FLOWS.filter((f) => f.clientId === clientId && !moved[f.id]?.withdrawnAt && (moved[f.id]?.step ?? f.at) === f.at)
+}
 
 /** Calls the customer asked for from the app that the RM hasn't booked yet */
 export const callRequestsOf = (clientId: string) => {
@@ -247,7 +254,7 @@ export async function addNote(clientId: string, text: string, by: string): Promi
 }
 
 /** Nudges sent to the customer's app: link accounts, renew AA consent, finish KYC, review risk profile */
-export type NudgeKind = 'track-assets' | 'renew-consent' | 'finish-kyc' | 'risk-profile' | 'finish-flow'
+export type NudgeKind = 'track-assets' | 'renew-consent' | 'finish-kyc' | 'risk-profile' | 'finish-flow' | 'accreditation'
 
 export const NUDGE_TEXT: Record<NudgeKind, string> = {
   'track-assets': 'Track all your assets in one place',
@@ -255,6 +262,7 @@ export const NUDGE_TEXT: Record<NudgeKind, string> = {
   'finish-kyc': 'Finish your KYC',
   'risk-profile': 'Update your risk profile',
   'finish-flow': 'Pick up where you left off',
+  accreditation: 'Become an accredited investor',
 }
 
 export const nudgesOf = (clientId: string) => read<{ clientId: string; kind: NudgeKind; at: string }[]>(KEYS.nudges, []).filter((n) => n.clientId === clientId)

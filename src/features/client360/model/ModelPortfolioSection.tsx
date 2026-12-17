@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { ArrowDownToLine, CalendarClock, Link2, Plus, PlusCircle, Target, Unlink, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { goalsOf, modelById, preferencesOf, proposalsOf } from '@/api/customers'
+import { planGoalsOf, modelById, preferencesOf, proposalsOf } from '@/api/customers'
 import { activeSwps, modelPortfolioOf, removeGoalFromPortfolio, type ClientModelPortfolio } from '@/api/modelPortfolio'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -70,7 +70,7 @@ function Manage({ ctx, pf, onChange }: { ctx: ClientCtx; pf: ClientModelPortfoli
   const [newGoal, setNewGoal] = useState(false)
   const [tailoring, setTailoring] = useState(false)
   const model = modelById(pf.modelId)
-  const allGoals = goalsOf(client.id)
+  const allGoals = planGoalsOf(client.id)
   const goals = fundedGoals(
     allGoals.filter((g) => pf.goalIds.includes(g.id)),
     pf,

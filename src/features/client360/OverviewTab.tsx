@@ -1,17 +1,21 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addDays, format, formatDistanceToNowStrict, parseISO } from 'date-fns'
-import { ArrowRight, Bell, Copy, Loader2 } from 'lucide-react'
+import { ArrowRight, Bell, Copy, Loader2, Lock } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
-import { activityOf, callRequestsOf, goalsOf, proposalsOf, incompleteFlowsOf, markCallBooked, nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
+import { activityOf, callRequestsOf, planGoalsOf, proposalsOf, incompleteFlowsOf, markCallBooked, nudgesOf, sendNudge, NUDGE_TEXT, type NudgeKind } from '@/api/customers'
 import type { CallRequest, IncompleteFlow } from '@/mocks/appFlows'
 import { pendingProposalOf, pendingRebalancesOf, type ClientRebalance } from '@/api/rebalanceStatus'
+import { applicationsOf, linkExpired } from '@/api/onboarding'
+import { productById } from '@/api/orders'
 import { remindersBetween } from '@/api/reminders'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { formatCompactINR } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { StateBadge } from '@/features/onboarding/OnboardingBits'
+import { APPLICATION_LABEL, APPLICATION_STEPS, stateOf } from '@/types/onboarding'
 import { FLAG_STYLE } from '@/features/customers/CustomerBits'
 import { FLAG_LABEL, FLAG_TONE, FAMILY, nudgesFor, regularElsewhere, type FlagId } from '@/features/customers/insights'
 import type { ClientCtx, TabId } from './Client360'
@@ -45,7 +49,7 @@ function flagAction(flag: FlagId, ctx: ClientCtx): { text: string; tab?: TabId; 
     case 'failed-sip':
       return { text: 'A SIP debit failed. Check the balance or the mandate.', tab: 'orders' }
     case 'idle-cash':
-      return { text: `${formatCompactINR(s.idleCash)} is sitting in savings accounts.`, tab: 'products' }
+      return { text: `${formatCompactINR(s.idleCash)} is sitting in savings accounts${s.reservedInBank ? `, on top of the ${formatCompactINR(s.reservedInBank)} kept as a Cash Reserve` : ''}.`, tab: 'cash' }
     case 'fd-maturing':
       return { text: `${formatCompactINR(s.maturingSoon)} in FDs matures in the next 30 days.`, tab: 'products' }
     case 'concentrated':
@@ -65,7 +69,10 @@ export function OverviewTab(ctx: ClientCtx) {
   const { client, portfolio, summary, now, goTo } = ctx
   const nudges = nudgesFor(summary, portfolio.holdings)
   const activity = activityOf(client.id).slice(0, 5)
-  const goals = goalsOf(client.id)
+  const goals = planGoalsOf(client.id)
+  // Account openings and PMS investments under way; ones stuck in the app are already a flag
+  const flows = new Set(incompleteFlowsOf(client.id).map((f) => f.id))
+  const applications = applicationsOf(client.id).filter((a) => !flows.has(a.id) && !['done', 'withdrawn'].includes(stateOf(a)))
   const dates = remindersBetween(now, addDays(now, 60)).filter((r) => r.clientId === client.id)
 
   return (
@@ -81,10 +88,26 @@ export function OverviewTab(ctx: ClientCtx) {
           </button>
         )}
         <Section title="To act on" description="Worked out from their holdings, SIPs and what they do in the app.">
-          {summary.flags.length === 0 ? (
+          {summary.flags.length === 0 && applications.length === 0 ? (
             <Empty>Nothing needs you right now.</Empty>
           ) : (
             <ul className="divide-y">
+              {applications.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <StateBadge application={a} />
+                  <span className="min-w-0 flex-1 text-sm">
+                    {a.productId ? `${formatCompactINR(a.amount ?? 0)} in ${productById(a.productId)?.name}` : `${APPLICATION_LABEL[a.type]}${a.holder ? ` for ${a.holder}` : ''}`}
+                    <span className={cn('block text-xs', a.blocker || linkExpired(a, now) ? 'text-destructive' : 'text-muted-foreground')}>
+                      {a.blocker || (linkExpired(a, now) ? 'The link expired before they finished. ' : '')}
+                      {!a.blocker && `Now: ${APPLICATION_STEPS[a.type][a.step].label}`}
+                    </span>
+                  </span>
+                  <Button size="sm" variant="ghost" onClick={() => ctx.openApp(a.id)}>
+                    See status
+                    <ArrowRight />
+                  </Button>
+                </li>
+              ))}
               {summary.flags.map((f) =>
                 f === 'stuck' ? (
                   incompleteFlowsOf(client.id).map((fl) => <FlowRow key={fl.id} flow={fl} ctx={ctx} />)
@@ -149,10 +172,22 @@ export function OverviewTab(ctx: ClientCtx) {
         </Section>
 
         <Section title="Goals" action={<Button variant="link" size="sm" className="h-auto p-0" onClick={() => goTo('goals')}>Details</Button>}>
-          {goals.length === 0 ? (
+          {goals.length === 0 && summary.cash.reserves.length === 0 ? (
             <Empty>No goals set in the app.</Empty>
           ) : (
             <ul className="space-y-3">
+              {summary.cash.reserves.map((r) => (
+                <li key={r.goal.id} className="text-sm">
+                  <span className="flex justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Lock className="size-3.5 shrink-0 text-caution-1000" aria-hidden />
+                      <span className="truncate">{r.goal.name}</span>
+                    </span>
+                    <span className={cn('shrink-0 text-xs', r.short ? 'text-negative-800' : 'text-positive-800')}>{r.short ? `Short by ${formatCompactINR(r.short)}` : 'Covered'}</span>
+                  </span>
+                  <span className="block text-xs text-muted-foreground">Keep {formatCompactINR(r.goal.target)} in cash</span>
+                </li>
+              ))}
               {goals.map((g) => {
                 const p = goalProgress(g, now)
                 return (
@@ -402,7 +437,7 @@ const TOPIC_STYLE: Record<TalkingTopic, string> = {
 }
 
 /** What to bring up on the next call, written from their data */
-function TalkingPoints({ ctx, goals, dates }: { ctx: ClientCtx; goals: ReturnType<typeof goalsOf>; dates: ReturnType<typeof remindersBetween> }) {
+function TalkingPoints({ ctx, goals, dates }: { ctx: ClientCtx; goals: ReturnType<typeof planGoalsOf>; dates: ReturnType<typeof remindersBetween> }) {
   const points = talkingPoints(ctx, { goals, activity: activityOf(ctx.client.id), dates, proposals: proposalsOf(ctx.client.id) })
   const copy = async () => {
     try {

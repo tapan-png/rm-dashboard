@@ -9,14 +9,17 @@ import { accountsOf, ALL_ACTIVITY, incompleteFlowsOf } from '@/api/customers'
 import { lastDebit, productById } from '@/api/orders'
 import { rebalancesOf } from '@/api/rebalanceStatus'
 import type { HomeSnapshot } from '@/api/home'
+import { linkExpired } from '@/api/onboarding'
 import { formatCompactINR } from '@/lib/format'
 import type { Client } from '@/types/client'
+import { APPLICATION_LABEL, APPLICATION_STEPS, stateOf, type Application } from '@/types/onboarding'
 import { ORDER_TYPE_LABEL, statusLabel } from '@/types/order'
 
-export type UpdateKind = 'stuck' | 'orders' | 'proposals' | 'risk' | 'interest' | 'sips' | 'consent'
+export type UpdateKind = 'stuck' | 'onboarding' | 'orders' | 'proposals' | 'risk' | 'interest' | 'sips' | 'consent'
 
 export const UPDATE_KIND_LABEL: Record<UpdateKind, string> = {
   stuck: 'Stuck in the app',
+  onboarding: 'Onboarding and PMS',
   orders: 'Orders',
   proposals: 'Proposals',
   risk: 'Money leaving',
@@ -25,7 +28,7 @@ export const UPDATE_KIND_LABEL: Record<UpdateKind, string> = {
   consent: 'Consents and mandates',
 }
 
-export const UPDATE_KIND_ORDER: UpdateKind[] = ['stuck', 'risk', 'orders', 'proposals', 'sips', 'interest', 'consent']
+export const UPDATE_KIND_ORDER: UpdateKind[] = ['stuck', 'onboarding', 'risk', 'orders', 'proposals', 'sips', 'interest', 'consent']
 
 export type UpdateTone = 'good' | 'warn' | 'risk' | 'info'
 
@@ -37,8 +40,10 @@ export interface ClientUpdate {
   title: string
   detail?: string
   tone: UpdateTone
-  /** Incomplete app flows: the steps and the one they're stuck on */
+  /** Incomplete app flows and applications: the steps and the one they're on */
   flow?: { steps: string[]; at: number }
+  /** Still under way, so it stays in the feed however old it is */
+  open?: boolean
   to: string
   /** Link text */
   cta: string
@@ -51,6 +56,51 @@ export const FEED_DAYS = 14
 
 const first = (c: Client) => c.name.split(' ')[0]
 const c360 = (c: Client, tab?: string) => `/customers/clients/${c.id}${tab ? `?tab=${tab}` : ''}`
+
+/** "Selfie and signature done. Indus Peak Capital is opening the account" and so on, for one application */
+function applicationUpdate(a: Application, c: Client, now: Date): ClientUpdate {
+  const steps = APPLICATION_STEPS[a.type]
+  const step = steps[a.step]
+  const prev = steps[a.step - 1]
+  const state = stateOf(a)
+  const product = a.productId ? productById(a.productId) : undefined
+  const pms = a.type === 'pms'
+  const name = first(c)
+  const what = pms || a.type === 'aif' ? `${formatCompactINR(a.amount ?? 0)} in ${product?.name ?? APPLICATION_LABEL[a.type]}` : `${APPLICATION_LABEL[a.type]}${a.holder ? ` for ${a.holder}` : ''}`
+  const partner = step?.partner === 'the PMS' ? (product?.house ?? 'the PMS') : step?.partner
+  const lower = (s: string) => (/^[A-Z]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1))
+  const doneLine = prev ? `${prev.label} done. ` : ''
+  const expired = linkExpired(a, now)
+  const detail =
+    state === 'done'
+      ? pms ? 'The money is invested. It shows in their portfolio once the PMS reports it.' : 'All steps done.'
+      : state === 'stuck'
+        ? `Stuck at “${step.label}”: ${a.blocker}`
+        : state === 'rm'
+          ? `${doneLine}Your turn: ${step.todo ?? lower(step.label)}.`
+          : state === 'partner'
+            ? `${doneLine}With ${partner} now.`
+            : expired
+              ? `The link for “${lower(step.label)}” expired before ${name} finished. Send it again.`
+              : !a.link
+                ? `Waiting for ${name}: ${lower(step.label)}.`
+                : a.link.openedAt
+                  ? `${doneLine}Waiting for ${name}: ${lower(step.label)}.`
+                  : `Link sent for ${lower(step.label)}. ${name} hasn’t opened it yet.`
+  return {
+    id: `app-${a.id}`,
+    kind: 'onboarding',
+    at: parseISO(a.updatedAt),
+    client: c,
+    title: state === 'done' ? (pms ? `Invested ${what}` : `${what}: done`) : pms ? `Investing ${what} (PMS)` : what,
+    detail,
+    tone: state === 'done' ? 'good' : state === 'stuck' || state === 'rm' || expired ? 'warn' : 'info',
+    flow: state === 'done' ? undefined : { steps: steps.map((x) => x.label), at: a.step },
+    open: state !== 'done',
+    to: pms ? c360(c, 'products') + `&app=${a.id}` : `/onboarding/${a.type}?app=${a.id}`,
+    cta: expired ? 'Send the link again' : state === 'rm' ? 'Continue' : state === 'done' ? 'See details' : 'See status',
+  }
+}
 
 export function buildUpdates(s: HomeSnapshot, now: Date): ClientUpdate[] {
   const out: ClientUpdate[] = []
@@ -73,6 +123,13 @@ export function buildUpdates(s: HomeSnapshot, now: Date): ClientUpdate[] {
         cta: 'Help them finish',
       })
     }
+  }
+
+  // Account openings and PMS investments the RM started: where each one is
+  const alreadyStuck = new Set(out.map((u) => u.id.replace('flow-', '')))
+  for (const a of s.applications) {
+    const c = mine.get(a.clientId)
+    if (c && !a.withdrawnAt && !alreadyStuck.has(a.id)) out.push(applicationUpdate(a, c, now))
   }
 
   // Orders that settled recently
@@ -155,5 +212,5 @@ export function buildUpdates(s: HomeSnapshot, now: Date): ClientUpdate[] {
     out.push({ id: `aa-${c.id}`, kind: 'consent', at: parseISO(until), client: c, title: `Account Aggregator consent expired for ${expired.length === 1 ? expired[0].institution : `${expired.length} accounts`}`, detail: 'Those values are out of date until they renew it in the app.', tone: 'warn', to: c360(c, 'portfolio'), cta: 'Ask to renew' })
   }
 
-  return out.filter((u) => recent(u.at) || u.kind === 'stuck').sort((a, b) => b.at.getTime() - a.at.getTime())
+  return out.filter((u) => recent(u.at) || u.kind === 'stuck' || u.open).sort((a, b) => b.at.getTime() - a.at.getTime())
 }

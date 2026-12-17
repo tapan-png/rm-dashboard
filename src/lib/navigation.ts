@@ -62,8 +62,6 @@ const RESEARCH_PRODUCT_DETAILS: Record<(typeof PRODUCTS)[number]['id'], string[]
   'us-stocks': ['US stocks and ETFs through GIFT City', 'Returns in rupees against the S&P 500'],
 }
 
-const ONBOARDING_STEPS = 'Track each application: draft, submitted, under review, approved or rejected'
-
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: 'main',
@@ -262,67 +260,37 @@ export const NAV_SECTIONS: NavSection[] = [
             id: 'individual-demat',
             title: 'Individual Demat',
             path: '/onboarding/individual-demat',
-            description: 'Open a demat account for a resident individual.',
-            planned: [
-              'PAN, Aadhaar and KYC check',
-              'Bank account, nominee and e-sign',
-              ONBOARDING_STEPS,
-            ],
+            description: 'Demat accounts for resident individuals: who has one, who’s on the way and who hasn’t started.',
           },
           {
             id: 'minor-demat',
             title: 'Minor Demat',
             path: '/onboarding/minor-demat',
-            description: 'Open a demat account for a minor, operated by a guardian.',
-            planned: [
-              'Minor’s birth certificate and guardian’s KYC',
-              'Guardian relationship proof and bank account',
-              ONBOARDING_STEPS,
-            ],
+            description: 'Demat accounts for children, run by a guardian until they turn 18.',
           },
           {
             id: 'huf-demat',
             title: 'HUF Demat',
             path: '/onboarding/huf-demat',
-            description: 'Open a demat account for a Hindu Undivided Family.',
-            planned: [
-              'HUF PAN, Karta’s KYC and HUF declaration',
-              'List of coparceners and HUF bank account',
-              ONBOARDING_STEPS,
-            ],
+            description: 'Demat accounts for Hindu Undivided Families, run by the karta.',
           },
           {
             id: 'nri-demat',
             title: 'NRI Demat',
             path: '/onboarding/nri-demat',
-            description: 'Open a demat account for a non-resident Indian.',
-            planned: [
-              'NRE or NRO account choice and PIS permission',
-              'Passport, visa and overseas address proof',
-              ONBOARDING_STEPS,
-            ],
+            description: 'Demat accounts for clients who live abroad.',
           },
           {
             id: 'aif',
             title: 'AIF',
             path: '/onboarding/aif',
-            description: 'Onboard a customer to invest in alternative investment funds.',
-            planned: [
-              'Investor KYC and contribution agreement',
-              'Minimum ₹1 Cr commitment check',
-              ONBOARDING_STEPS,
-            ],
+            description: 'Clients investing in alternative investment funds, from interest to units allotted.',
           },
           {
             id: 'accreditation',
             title: 'Accreditation',
             path: '/onboarding/accreditation',
-            description: 'Get a customer certified as an accredited investor.',
-            planned: [
-              'Net worth or income proof for eligibility',
-              'Application to the accreditation agency',
-              'Certificate validity and renewal reminders',
-            ],
+            description: 'Who’s accredited, who’s on the way, and who qualifies and could be nudged.',
           },
         ],
       },

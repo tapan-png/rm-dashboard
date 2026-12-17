@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, ExternalLink, Lightbulb, Loader2, ShoppingBag, Sparkles } from 'lucide-react'
+import { ChevronDown, Clock, ExternalLink, Lightbulb, Loader2, ShoppingBag, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { preferencesOf } from '@/api/customers'
+import { applicationsOf } from '@/api/onboarding'
 import { createSuggestion } from '@/api/suggestions'
 import { preferenceConflicts } from './preferences'
 import { Badge } from '@/components/ui/badge'
@@ -16,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { PRODUCTS } from '@/mocks/products'
 import type { Client, RiskProfile } from '@/types/client'
 import type { AssetClass } from '@/types/portfolio'
+import { APPLICATION_STEPS, stateOf } from '@/types/onboarding'
 import { RISK_LABEL, type Product, type ProductType, type RiskLevel } from '@/types/product'
 import type { ClientCtx } from './Client360'
 import { Section } from './bits'
@@ -102,6 +104,7 @@ export function ProductShelf({ ctx }: { ctx: ClientCtx }) {
   }
   const [open, setOpen] = useState<Set<ProductFamily>>(() => new Set(families.filter((f) => nudges.has(f))))
   const [acting, setActing] = useState<{ product: Product; action: ProductAction } | null>(null)
+  const applications = applicationsOf(client.id)
   const toggle = (f: ProductFamily) => {
     const n = new Set(open)
     if (n.has(f)) n.delete(f)
@@ -196,6 +199,7 @@ export function ProductShelf({ ctx }: { ctx: ClientCtx }) {
                   (shelf.length > 0
                     ? shelf.map((p) => {
                         const r = recommendation(client, p, el.ok)
+                        const onTheWay = applications.find((a) => a.productId === p.id && !['done', 'withdrawn'].includes(stateOf(a)))
                         const value = portfolio.holdings.filter((h) => h.productId === p.id).reduce((s, h) => s + h.value, 0)
                         return (
                           <tr key={p.id} className="border-b border-dashed last:border-0 hover:bg-muted/40">
@@ -213,10 +217,17 @@ export function ProductShelf({ ctx }: { ctx: ClientCtx }) {
                             </td>
                             <td className="py-2 text-right">
                               <span className="inline-flex items-center gap-1">
-                                <Button size="sm" variant="outline" disabled={!el.ok || client.kyc === 'pending'} onClick={() => setActing({ product: p, action: 'invest' })}>
-                                  <ShoppingBag />
-                                  {p.type === 'pms' || p.type === 'private' || p.type === 'cat3' ? 'Check interest' : 'Invest'}
-                                </Button>
+                                {onTheWay ? (
+                                  <Button size="sm" variant="outline" onClick={() => ctx.openApp(onTheWay.id)}>
+                                    <Clock />
+                                    {APPLICATION_STEPS[onTheWay.type][onTheWay.step].label}
+                                  </Button>
+                                ) : (
+                                  <Button size="sm" variant="outline" disabled={!el.ok || client.kyc === 'pending'} onClick={() => setActing({ product: p, action: 'invest' })}>
+                                    <ShoppingBag />
+                                    {p.type === 'private' || p.type === 'cat3' ? 'Check interest' : 'Invest'}
+                                  </Button>
+                                )}
                                 <Button size="sm" variant="ghost" disabled={!el.ok} onClick={() => setActing({ product: p, action: 'suggest' })}>
                                   <Lightbulb />
                                   Suggest

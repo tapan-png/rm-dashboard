@@ -12,11 +12,11 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ClientPicker } from '@/features/clients/ClientPicker'
+import { PmsInvestFlow } from '@/features/pms/PmsInvestFlow'
 import { useAuth } from '@/hooks/useAuth'
 import { formatCompactINR, formatMobile, formatNumber, initials } from '@/lib/format'
 import { RISK_PROFILE_LABEL, type Client } from '@/types/client'
 import { PRODUCT_TYPE_LABEL, type Product } from '@/types/product'
-
 import { suitabilityWarnings, type ProductAction } from './suitability'
 
 export function ProductActionDialog({
@@ -42,7 +42,9 @@ export function ProductActionDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      {open && <ActionBody product={product} action={action} initialClient={client} onDone={() => setOpen(false)} />}
+      {/* A PMS opens its own account, so investing is a longer flow */}
+      {open && product.type === 'pms' && action === 'invest' && <PmsInvestFlow product={product} client={client} onDone={() => setOpen(false)} />}
+      {open && !(product.type === 'pms' && action === 'invest') && <ActionBody product={product} action={action} initialClient={client} onDone={() => setOpen(false)} />}
     </Dialog>
   )
 }
@@ -52,7 +54,7 @@ function ActionBody({ product, action, initialClient, onDone }: { product: Produ
   const navigate = useNavigate()
   const [client, setClient] = useState<Client | null>(initialClient ?? null)
   const sipAllowed = product.type === 'mf'
-  const alt = product.type === 'pms' || product.type === 'private' || product.type === 'cat3'
+  const alt = product.type === 'private' || product.type === 'cat3'
   const [mode, setMode] = useState<'lumpsum' | 'sip'>('lumpsum')
   const [amount, setAmount] = useState(0)
   const [note, setNote] = useState(initialClient ? `Hi ${initialClient.name.split(' ')[0]}, as discussed, ${product.name} fits what we spoke about. Take a look in the app.` : '')
@@ -72,7 +74,7 @@ function ActionBody({ product, action, initialClient, onDone }: { product: Produ
     setSaving(true)
     if (action === 'invest') {
       try {
-        // PMS and AIFs can't be bought in the app, so those go as an interest check
+        // AIFs can't be bought in the app, so those go as an interest check
         const type = alt ? 'interest' : mode === 'sip' ? 'sip' : 'lumpsum'
         const order = await createOrder({ clientId: client.id, productId: product.id, type, amount, sipDay: type === 'sip' ? 5 : undefined, note: note.trim() || undefined })
         toast.success(`${order.ref} sent to ${client.name.split(' ')[0]}’s app for approval.`, {
@@ -169,7 +171,7 @@ function ActionBody({ product, action, initialClient, onDone }: { product: Produ
                 <Smartphone className="size-3.5" />
                 {action === 'suggest'
                   ? 'Shows in their Billions app as a suggestion from you, with the product’s disclosures.'
-                  : 'PMS and AIFs can’t be bought in the app. The client gets this note and replies if they’re interested.'}
+                  : 'AIFs can’t be bought in the app. The client gets this note and replies if they’re interested.'}
               </p>
             </div>
           )}

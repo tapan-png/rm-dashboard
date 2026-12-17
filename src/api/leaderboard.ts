@@ -6,6 +6,7 @@
  * localStorage.
  */
 import { addMonths, differenceInCalendarDays, format, getDaysInMonth, parseISO, startOfDay, startOfMonth, subDays } from 'date-fns'
+import { cashOf } from '@/api/cash'
 import { myCustomers } from '@/api/customerStore'
 import { eventsBetween } from '@/api/calendar'
 import { logFor } from '@/api/meetingLogs'
@@ -406,8 +407,8 @@ export async function getNudges(me: RmStanding): Promise<Nudge[]> {
     return [...per.entries()].sort((a, b) => b[1] - a[1]).map(([id, value]) => ({ client: byId.get(id)!, value }))
   }
 
-  // AUM: idle cash in savings accounts
-  const idle = totals(mine.filter((h) => h.assetClass === 'cash' && h.source === 'aa' && h.value >= 1e6))
+  // AUM: idle cash in savings accounts, leaving out what clients keep as a Cash Reserve
+  const idle = totals(clients.filter((c) => c.stage !== 'lead').flatMap((c) => cashOf(c).lines.filter((l) => l.kind === 'bank' && l.value - l.reserved >= 1e6).map((l) => ({ clientId: c.id, value: l.value - l.reserved }))))
   const idleSum = sum(idle.map((i) => i.value))
   if (short('aum') && idle.length) {
     const gap = k.aum.target - k.aum.achieved

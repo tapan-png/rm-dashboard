@@ -7,6 +7,7 @@
 import { addDays, endOfDay, isSameMonth, parseISO, startOfDay } from 'date-fns'
 import { getEvents } from '@/api/calendar'
 import { getCustomers, getProposals } from '@/api/customers'
+import { getApplications } from '@/api/onboarding'
 import { debitsInMonth, getOrders, getSips, lastDebit } from '@/api/orders'
 import { getReminders } from '@/api/reminders'
 import { aumHistory } from '@/mocks/portfolio'
@@ -14,6 +15,7 @@ import { HOUSE_VIEW_NOTE, MARKET, MARKET_ASOF, RESEARCH_ITEMS, type MarketQuote,
 import type { CalendarEvent, CalendarReminder } from '@/types/calendar'
 import type { Client } from '@/types/client'
 import type { Proposal } from '@/types/engagement'
+import type { Application } from '@/types/onboarding'
 import type { Order, Sip } from '@/types/order'
 
 const delay = () => new Promise((r) => setTimeout(r, 200 + Math.random() * 200))
@@ -24,6 +26,8 @@ export interface HomeSnapshot {
   orders: Order[]
   sips: Sip[]
   proposals: Proposal[]
+  /** Account openings and PMS investments under way or done */
+  applications: Application[]
   /** Everything on today's calendar */
   events: CalendarEvent[]
   /** Client dates and market events from today through the next 7 days */
@@ -33,11 +37,12 @@ export interface HomeSnapshot {
 /** Everything the Home page needs about the RM's book, in one round trip. */
 export async function getHomeSnapshot(now: Date): Promise<HomeSnapshot> {
   const day = startOfDay(now)
-  const [customers, orders, sips, proposals, events, reminders] = await Promise.all([
+  const [customers, orders, sips, proposals, applications, events, reminders] = await Promise.all([
     getCustomers(),
     getOrders(),
     getSips(),
     getProposals(),
+    getApplications(),
     getEvents(day, endOfDay(now)),
     getReminders(day, addDays(day, 8)),
   ])
@@ -47,6 +52,7 @@ export async function getHomeSnapshot(now: Date): Promise<HomeSnapshot> {
     orders: orders.filter((o) => mine.has(o.clientId)),
     sips: sips.filter((s) => mine.has(s.clientId)),
     proposals: proposals.filter((p) => mine.has(p.clientId)),
+    applications,
     events,
     reminders: reminders.filter((r) => !r.clientId || mine.has(r.clientId)),
   }

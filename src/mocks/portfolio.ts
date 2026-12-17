@@ -323,7 +323,23 @@ function externalHoldings(c: Client): { holdings: PortfolioHolding[]; accounts: 
 
 const built = [...CLIENTS, ...ORG_CUSTOMERS].map((c) => ({ c, bil: c.stage === 'client' ? billionsHoldings(c) : [], ext: externalHoldings(c) }))
 
-export const HOLDINGS: PortfolioHolding[] = built.flatMap((b) => [...b.bil, ...b.ext.holdings])
+/** Parked cash some clients keep outside savings: arbitrage funds (MF Central) and liquid ETFs (demat) */
+const PARKED = [
+  { name: 'Aster Arbitrage Fund', institution: 'Aster Mutual Fund', source: 'mfc' as const, xirr: 6.9 },
+  { name: 'Coromandel Arbitrage Fund', institution: 'Coromandel Mutual Fund', source: 'mfc' as const, xirr: 7.1 },
+  { name: 'Aster Nifty 1D Rate Liquid ETF', institution: 'Zerodha', source: 'aa' as const, xirr: 6.2 },
+]
+function parkedCash(c: Client): PortfolioHolding[] {
+  if (baseTrackingLevel(c) !== 'all') return []
+  const rnd = seeded('pf-parked-' + c.id)
+  // The Shah company treasury stays in debt and arbitrage
+  if (rnd() > 0.4 && c.id !== 'c-060') return []
+  const p = c.id === 'c-060' ? PARKED[1] : pick(rnd, PARKED)
+  const base = APP_WEALTH[c.id] ?? c.aum
+  return [holding(rnd, c, p.source, 'mf', p.name, p.institution, roundTo(base * (0.02 + rnd() * 0.04), 10000), { plan: 'direct', bucket: 'debt', xirr: p.xirr, account: p.source === 'mfc' ? `Folio ${3000000 + Math.floor(rnd() * 6999999)}` : 'CDSL · Zerodha' })]
+}
+
+export const HOLDINGS: PortfolioHolding[] = [...built.flatMap((b) => [...b.bil, ...b.ext.holdings]), ...[...CLIENTS, ...ORG_CUSTOMERS].flatMap(parkedCash)]
 export const LINKED_ACCOUNTS: LinkedAccount[] = built.flatMap((b) => b.ext.accounts)
 
 /** Month-end values for the last 12 months, ending with today's values. */

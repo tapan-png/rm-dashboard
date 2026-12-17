@@ -496,7 +496,7 @@
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 \cf0 Customers \uc0\u8250  Clients\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Tabs: All clients, Households, Family offices. All clients is everyone assigned to the RM on the app (invested clients and app users not yet invested): AUM with Billions, external assets, share of wallet, 1M change, XIRR, last contact, products held and flags; ready-made views; a products-held matrix; select several for a bulk order or export. Households groups families; Family offices shows each office with its contact, people and entities (trusts, LLPs, companies) and how they like to work\cell \row
+\cf0 Tabs: All clients, Households, Family offices. All clients is everyone assigned to the RM on the app (invested clients and app users not yet invested): AUM with Billions, external assets, share of wallet, 1M change, XIRR, cash available, last contact, products held and flags; ready-made views; a products-held matrix; select several for a bulk order or export. Households groups families; Family offices shows each office with its contact, people and entities (trusts, LLPs, companies) and how they like to work\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -509,7 +509,7 @@
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 \cf0 Customers \uc0\u8250  Clients \uc0\u8250  Client 360\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 Header with call, WhatsApp, schedule and invest; tabs: Overview (to act on, suggest next, value trend), Portfolio (all / Billions / external assets, with Track all assets via AA and MF Central, and individual assets added by hand), Products (Billions products held, eligible or not, and tailored model-portfolio proposals), Analysis, SIPs & orders, Goals, Activity (app activity, meetings, notes), Profile\cell \row
+\cf0 Header with call, WhatsApp, schedule and invest; tabs: Overview (to act on, suggest next, value trend), Portfolio (all / Billions / external assets, with Track all assets via AA and MF Central, and individual assets added by hand), Cash (cash available across bank accounts, the Private Capital, IND and US wallets and liquid products, with wallet transactions and any Cash Reserve), Products (Billions products held, eligible or not, tailored model-portfolio proposals, and Invest or Suggest; a PMS opens its own invest flow), Analysis, SIPs & orders (full order details here, View more in place), Goals (including Cash Reserve: cash the RM must not withdraw or invest), Activity (app activity, meetings, notes), Profile\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -652,7 +652,7 @@
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
 \cf0 Onboarding \uc0\u8250  Individual Demat, Minor Demat, HUF Demat, NRI Demat, AIF, Accreditation\cell 
 \pard\intbl\itap1\pardeftab720\sa240\partightenfactor0
-\cf0 One flow per account type, with each application's status. Slugs: individual-demat, minor-demat, huf-demat, nri-demat, aif, accreditation\cell \row
+\cf0 Who is onboarded, on the way (step, who it waits on, link status) and not started, for each type, with Onboard a client always there. Accreditation also lists who is eligible, to nudge them. ?app=<id> opens an application. Slugs: individual-demat, minor-demat, huf-demat, nri-demat, aif, accreditation\cell \row
 
 \itap1\trowd \taflags0 \trgaph108\trleft-108 \trminw2880 \trbrdrl\brdrnil \trbrdrr\brdrnil 
 \clvertalc \clshdrawnil \clwWidth3417\clftsWidth3 \clmart10 \clmarl10 \clmarb10 \clmarr10 \clbrdrt\brdrnil \clbrdrl\brdrnil \clbrdrb\brdrnil \clbrdrr\brdrnil \clpadt20 \clpadl20 \clpadb20 \clpadr20 \gaph\cellx2880
@@ -725,6 +725,12 @@
 \outl0\strokewidth0 \strokec2 Add a lead with a referrer, see it on the Leads board after a refresh; when it verifies its mobile (demo button) it opens as an app customer in Clients.\
 \ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	7	}\expnd0\expndtw0\kerning0
 \outl0\strokewidth0 \strokec2 Tailor a model portfolio on Client 360 \uc0\u8250  Products and send it; it shows as Sent there and in Activity after a refresh, and replaces any proposal still waiting.\
+\ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	8	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Invest in a PMS for a client (amount and fee model, risk profile, account questions) and send the link for the selfie and signature; its status shows in Client updates on Home, on Client 360 and in its side panel after a refresh, through to Invested.\
+\ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	9	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Onboard an existing client or someone new from any Onboarding page; it shows there and in Client updates after a refresh, and each step can be moved along, reminded or stopped.\
+\ls6\ilvl0\kerning1\expnd0\expndtw0 \outl0\strokewidth0 {\listtext	10	}\expnd0\expndtw0\kerning0
+\outl0\strokewidth0 \strokec2 Set a Cash Reserve goal; the Cash tab, the Clients table and the PMS flow then show that cash as not to be withdrawn or invested.\
 \pard\pardeftab720\sa240\partightenfactor0
 \cf0 Add each module's flows here as it is designed.\
 \pard\pardeftab720\sa298\partightenfactor0

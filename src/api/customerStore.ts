@@ -24,6 +24,9 @@ export const KEYS = {
   risk: 'rm-dashboard:risk-profiles',
   reports: 'rm-dashboard:reports',
   meetingNotes: 'rm-dashboard:meeting-notes',
+  applications: 'rm-dashboard:applications',
+  applicationChanges: 'rm-dashboard:application-changes',
+  applicationSeq: 'rm-dashboard:application-seq',
 }
 
 export function read<T>(key: string, fallback: T): T {

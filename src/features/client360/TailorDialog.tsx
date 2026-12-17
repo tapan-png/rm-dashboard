@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Check, Smartphone, TriangleAlert, X } from 'lucide-react'
-import { defaultModelFor, goalBlendFor, goalsOf, modelById, preferencesOf } from '@/api/customers'
+import { defaultModelFor, goalBlendFor, planGoalsOf, modelById, preferencesOf } from '@/api/customers'
 import { preferenceConflicts } from './preferences'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -71,7 +71,7 @@ export function icReasons(opts: { lines: ProposalLine[]; lumpsum: number; sip: n
 export function TailorDialog({ ctx, onClose, initialLumpsum, initialSip }: { ctx: ClientCtx; onClose: () => void; initialLumpsum?: number; initialSip?: number; initialGoalId?: string }) {
   const { client, portfolio } = ctx
   const { profile } = useAuth()
-  const goals = useMemo(() => goalsOf(client.id), [client.id])
+  const goals = useMemo(() => planGoalsOf(client.id), [client.id])
   // Every goal counts by default; none selected means the risk-profile model
   // Emergency funds usually sit in liquid funds outside the plan, so they start unticked
   const [goalIds, setGoalIds] = useState<string[]>(() => goals.filter((g) => g.kind !== 'emergency').map((g) => g.id))

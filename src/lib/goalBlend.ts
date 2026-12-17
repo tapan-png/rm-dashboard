@@ -33,6 +33,8 @@ export const GOAL_FACTOR: Record<GoalKind, number> = {
   wealth: 1,
   wedding: 1,
   emergency: 0.75,
+  // Kept in cash, never invested through a model
+  'cash-reserve': 0,
 }
 
 export function equityCapFor(years: number): number {

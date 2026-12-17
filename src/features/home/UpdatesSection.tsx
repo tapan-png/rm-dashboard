@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { differenceInCalendarDays, differenceInMinutes, format } from 'date-fns'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { formatAgo } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { EmptyState, ErrorState, FilterChips, HomeSection, RowsSkeleton } from './bits'
 import { FEED_DAYS, UPDATE_KIND_LABEL, UPDATE_KIND_ORDER, type ClientUpdate, type UpdateKind, type UpdateTone } from './clientUpdates'
@@ -15,18 +15,6 @@ const TONE_DOT: Record<UpdateTone, string> = {
 }
 
 const FIRST_ROWS = 8
-
-/** "Just now", "25 min ago", "3 h ago", "Yesterday", "4 days ago", then the date */
-function agoText(at: Date, now: Date) {
-  const mins = differenceInMinutes(now, at)
-  if (mins < 1) return 'Just now'
-  if (mins < 60) return `${mins} min ago`
-  if (mins < 12 * 60) return `${Math.floor(mins / 60)} h ago`
-  const days = differenceInCalendarDays(now, at)
-  if (days === 0) return `Today, ${format(at, 'h:mm a')}`
-  if (days === 1) return 'Yesterday'
-  return days <= 6 ? `${days} days ago` : format(at, 'd MMM')
-}
 
 export function UpdatesSection({ updates, error, onRetry, now, className }: { updates: ClientUpdate[] | null; error: boolean; onRetry: () => void; now: Date; className?: string }) {
   const [kind, setKind] = useState<UpdateKind | 'all'>('all')
@@ -68,7 +56,7 @@ export function UpdatesSection({ updates, error, onRetry, now, className }: { up
 }
 
 function UpdateRow({ u, now }: { u: ClientUpdate; now: Date }) {
-  const ago = agoText(u.at, now)
+  const ago = formatAgo(u.at, now)
   return (
     <li className="flex gap-3 py-3 first:pt-1 last:pb-1">
       <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', TONE_DOT[u.tone])} aria-hidden />

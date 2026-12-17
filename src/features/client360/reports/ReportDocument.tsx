@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
-import { goalsOf, householdOf, profileOf } from '@/api/customers'
+import { cashOf } from '@/api/cash'
+import { planGoalsOf, householdOf, profileOf } from '@/api/customers'
 import { customerById } from '@/api/customerStore'
 import { useAuth } from '@/hooks/useAuth'
 import { formatCompactINR, formatPct } from '@/lib/format'
@@ -72,6 +73,13 @@ export function ReportDocument({ report: r, client }: { report: PortfolioReport;
   const profile = profileOf(client)
   const model = defaultModelFor(client)
   const now = parseISO(r.createdAt)
+  const goalRows = [
+    ...planGoalsOf(client.id).map((g) => {
+      const p = goalProgress(g, now)
+      return [g.name, format(parseISO(g.targetDate), 'MMM yyyy'), p.onTrack ? 'On track' : `Short by ${formatCompactINR(p.shortfall)}`]
+    }),
+    ...cashOf(client).reserves.map(({ goal, short }) => [`${goal.name}: ${formatCompactINR(goal.target)} in cash`, 'Always', short ? `Short by ${formatCompactINR(short)}` : 'In place']),
+  ]
 
   return (
     <article data-report className="space-y-6 bg-card p-8 text-sm leading-relaxed text-foreground">
@@ -175,13 +183,10 @@ export function ReportDocument({ report: r, client }: { report: PortfolioReport;
 
           {has('goals') && (
             <Block title="Goals">
-              {goalsOf(client.id).length ? (
+              {goalRows.length ? (
                 <Table
                   head={['Goal', 'By', 'Status']}
-                  rows={goalsOf(client.id).map((g) => {
-                    const p = goalProgress(g, now)
-                    return [g.name, format(parseISO(g.targetDate), 'MMM yyyy'), p.onTrack ? 'On track' : `Short by ${formatCompactINR(p.shortfall)}`]
-                  })}
+                  rows={goalRows}
                 />
               ) : (
                 <p>No goals set yet.</p>

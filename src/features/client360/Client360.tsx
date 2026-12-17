@@ -18,8 +18,10 @@ import { cn } from '@/lib/utils'
 import { ASSIGNED_BY_LABEL, RISK_PROFILE_LABEL, type Client } from '@/types/client'
 import { Change, CustomerAvatar, FlagChip, StageBadge } from '@/features/customers/CustomerBits'
 import { summarize, type CustomerSummary } from '@/features/customers/insights'
+import { ApplicationSheet } from '@/features/onboarding/ApplicationSheet'
 import { ActivityTab } from './ActivityTab'
 import { AnalysisTab } from './AnalysisTab'
+import { CashTab } from './cash/CashTab'
 import { GoalsTab } from './GoalsTab'
 import { InvestButton } from './InvestButton'
 import { OverviewTab } from './OverviewTab'
@@ -32,6 +34,7 @@ import { SipsOrdersTab } from './SipsOrdersTab'
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'portfolio', label: 'Portfolio' },
+  { id: 'cash', label: 'Cash' },
   { id: 'products', label: 'Products' },
   { id: 'analysis', label: 'Analysis' },
   { id: 'orders', label: 'SIP & Orders' },
@@ -49,6 +52,8 @@ export interface ClientCtx {
   summary: CustomerSummary
   now: Date
   goTo: (tab: TabId) => void
+  /** Opens an application (a PMS investment, an account opening) in the side panel */
+  openApp: (id: string) => void
 }
 
 export function Client360() {
@@ -81,13 +86,21 @@ export function Client360() {
 
   const portfolio = loaded?.id === clientId ? loaded.portfolio : null
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const summary = useMemo(() => (client ? summarize(client, now) : null), [client, now, tracked])
+  const summary = useMemo(() => (client ? summarize(client, now) : null), [client, now, tracked, version])
   const goTo = (t: TabId) => {
     const next = new URLSearchParams(params)
     if (t === 'overview') next.delete('tab')
     else next.set('tab', t)
     setParams(next, { replace: true })
     window.scrollTo({ top: 0 })
+  }
+
+  // ?app=<id> opens an application, e.g. from Client updates on Home
+  const openApp = (id: string | null) => {
+    const next = new URLSearchParams(params)
+    if (id) next.set('app', id)
+    else next.delete('app')
+    setParams(next, { replace: true })
   }
 
   if (!client)
@@ -129,7 +142,7 @@ export function Client360() {
       ) : (
         <Tabs value={tab} onValueChange={(v) => goTo(v as TabId)} className="gap-5">
           <div>
-            <TabsList variant="line" className="h-auto w-full flex-wrap justify-start border-b">
+            <TabsList variant="line" className="w-full flex-wrap justify-start gap-y-1 border-b group-data-horizontal/tabs:h-auto">
               {TABS.map((t) => (
                 <TabsTrigger key={t.id} value={t.id} className="flex-none px-3">
                   {t.label}
@@ -143,10 +156,11 @@ export function Client360() {
               <Skeleton className="h-64" />
             </div>
           ) : (
-            <TabBody tab={tab} ctx={{ client, portfolio, summary: summary!, now, goTo }} />
+            <TabBody tab={tab} ctx={{ client, portfolio, summary: summary!, now, goTo, openApp }} />
           )}
         </Tabs>
       )}
+      <ApplicationSheet id={params.get('app')} onClose={() => openApp(null)} />
     </div>
   )
 }
@@ -156,6 +170,7 @@ function TabBody({ tab, ctx }: { tab: TabId; ctx: ClientCtx }) {
     <TabsContent value={tab}>
       {tab === 'overview' && <OverviewTab {...ctx} />}
       {tab === 'portfolio' && <PortfolioTab {...ctx} />}
+      {tab === 'cash' && <CashTab {...ctx} />}
       {tab === 'products' && <ProductsTab {...ctx} />}
       {tab === 'analysis' && <AnalysisTab {...ctx} />}
       {tab === 'orders' && <SipsOrdersTab {...ctx} />}
@@ -242,11 +257,12 @@ function Header({ client: c, summary: s }: { client: Client; summary: CustomerSu
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t pt-4 sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t pt-4 sm:grid-cols-3 lg:grid-cols-7">
         <Stat label="With Billions" value={s.billions ? formatCompactINR(s.billions) : '₹0'} />
         <Stat label="External assets" value={s.tracking === 'none' ? 'Not tracking' : formatCompactINR(s.external)} muted={s.tracking === 'none'} />
         <Stat label="Net worth tracked" value={formatCompactINR(s.netWorth)} />
         <Stat label="Billions share" value={s.netWorth ? formatPct(s.share * 100, 0) : '–'} />
+        <Stat label="Cash available" value={formatCompactINR(s.cash.total)} note={s.cash.reserved > 0 ? `${formatCompactINR(s.cash.reserved)} in reserve` : undefined} />
         <Stat label="XIRR with Billions" value={<Change value={s.xirr} />} />
         <Stat label="Change this month" value={<Change value={s.change1m} />} />
       </dl>
@@ -262,11 +278,14 @@ function Header({ client: c, summary: s }: { client: Client; summary: CustomerSu
   )
 }
 
-function Stat({ label, value, muted }: { label: string; value: ReactNode; muted?: boolean }) {
+function Stat({ label, value, muted, note }: { label: string; value: ReactNode; muted?: boolean; note?: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={cn('text-lg font-semibold tabular-nums', muted && 'text-base font-normal text-muted-foreground')}>{value}</dd>
+      <dd className={cn('text-lg font-semibold tabular-nums', muted && 'text-base font-normal text-muted-foreground')}>
+        {value}
+        {note && <span className="block text-xs font-normal text-muted-foreground">{note}</span>}
+      </dd>
     </div>
   )
 }

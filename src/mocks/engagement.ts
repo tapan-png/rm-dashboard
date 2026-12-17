@@ -117,7 +117,7 @@ const GOAL_SETS: [GoalKind, string, number, number][] = [
   ['emergency', 'Emergency fund', 0.05, 0],
 ]
 
-export const GOALS: Goal[] = CLIENTS.filter((c) => c.stage === 'client').flatMap((c) => {
+const APP_GOALS: Goal[] = CLIENTS.filter((c) => c.stage === 'client').flatMap((c) => {
   const rnd = seeded('goal-' + c.id)
   if (rnd() < 0.15) return []
   const n = 1 + Math.floor(rnd() * 3)
@@ -140,6 +140,26 @@ export const GOALS: Goal[] = CLIENTS.filter((c) => c.stage === 'client').flatMap
     }
   })
 })
+
+/** Cash clients want kept liquid, whatever else they do: [client, ₹, what for, who set it, review by] */
+const CASH_RESERVES: [string, number, string, 'client' | 'rm', string][] = [
+  ['c-001', 4000000, 'Family expenses for six months, and advance tax in March', 'rm', '2027-03-31'],
+  ['c-005', 15000000, 'The family office keeps this ready for capital calls', 'rm', '2027-06-30'],
+  ['c-010', 5000000, 'Medical and household costs', 'client', '2027-04-30'],
+  ['c-015', 10000000, 'Lalitha’s care at home', 'rm', '2027-09-30'],
+  ['c-017', 6000000, 'Living costs for two years after retiring', 'client', '2027-12-31'],
+  ['c-019', 7500000, 'Down payment on the new flat', 'rm', '2027-03-15'],
+  ['c-022', 1000000, 'Three months of salaries at the clinic', 'client', '2027-06-30'],
+  ['c-033', 1200000, 'Emergencies', 'client', '2027-11-30'],
+  ['c-060', 7500000, 'Working capital for the mills', 'rm', '2027-03-31'],
+]
+
+export const GOALS: Goal[] = [
+  ...APP_GOALS,
+  ...CASH_RESERVES.map(
+    ([clientId, target, purpose, setBy, targetDate]): Goal => ({ id: `g-${clientId}-reserve`, clientId, kind: 'cash-reserve', name: 'Cash Reserve', target, targetDate, current: 0, monthlySip: 0, expectedReturn: 0, inflation: 0, setBy, purpose }),
+  ),
+]
 
 /* ---------- App activity ---------- */
 

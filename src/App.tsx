@@ -14,6 +14,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import type { NavNode } from '@/types/navigation'
+import { ONBOARDING_TYPES } from '@/types/onboarding'
 
 // Calculators pull in the charting library, so load them only when one is opened
 const CalculatorPage = lazy(() => import('@/pages/CalculatorPage').then((m) => ({ default: m.CalculatorPage })))
@@ -36,6 +37,7 @@ const HouseViewPage = lazy(() => import('@/pages/HouseViewPage').then((m) => ({ 
 const ResourcesPage = lazy(() => import('@/pages/ResourcesPage').then((m) => ({ default: m.ResourcesPage })))
 const ResearchProductsPage = lazy(() => import('@/pages/ResearchProductsPage').then((m) => ({ default: m.ResearchProductsPage })))
 const ResearchProductPage = lazy(() => import('@/pages/ResearchProductPage').then((m) => ({ default: m.ResearchProductPage })))
+const OnboardingPage = lazy(() => import('@/pages/OnboardingPage').then((m) => ({ default: m.OnboardingPage })))
 const InboxPage = lazy(() => import('@/pages/InboxPage').then((m) => ({ default: m.InboxPage })))
 const ResearchSecurityPage = lazy(() => import('@/pages/ResearchSecurityPage').then((m) => ({ default: m.ResearchSecurityPage })))
 
@@ -78,6 +80,15 @@ const BUILT_PAGES: Record<string, ReactNode> = {
       `research-${slug}`,
       <Suspense key={slug} fallback={<PageSkeleton />}>
         <ResearchProductPage slug={slug} />
+      </Suspense>,
+    ]),
+  ),
+  // One page per onboarding type; the nav id is the type
+  ...Object.fromEntries(
+    ONBOARDING_TYPES.map((type) => [
+      type,
+      <Suspense key={type} fallback={<PageSkeleton />}>
+        <OnboardingPage key={type} type={type} />
       </Suspense>,
     ]),
   ),

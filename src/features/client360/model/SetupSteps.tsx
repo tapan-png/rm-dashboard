@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { addYears, format, isBefore, parseISO } from 'date-fns'
 import { Check, Download, FlaskConical, Loader2, Mail, Pencil, Plus, Send, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { defaultModelFor, goalBlendFor, goalsOf, planOf, profileOf, proposalsOf, savePlan, type ArnStatus } from '@/api/customers'
+import { defaultModelFor, goalBlendFor, planGoalsOf, planOf, profileOf, proposalsOf, savePlan, type ArnStatus } from '@/api/customers'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -45,7 +45,7 @@ export function SetupSteps(ctx: ClientCtx) {
   const refresh = () => setVersion((v) => v + 1)
   const plan = planOf(client.id)
   const profile = profileOf(client)
-  const goals = goalsOf(client.id)
+  const goals = planGoalsOf(client.id)
   const proposals = proposalsOf(client.id)
   const regular = regularElsewhere(portfolio.holdings)
   const byAmc = groupByAmc(regular)
@@ -291,7 +291,7 @@ function Field({ label, value, onChange, step }: { label: string; value: number;
 function ProposalStep({ ctx, lumpsum, sip, goal, ready, onChange }: { ctx: ClientCtx; lumpsum?: number; sip?: number; goal?: Goal; ready: boolean; onChange: () => void }) {
   const [tailoring, setTailoring] = useState(false)
   const model = defaultModelFor(ctx.client)
-  const blend = goalBlendFor(ctx.client, goalsOf(ctx.client.id))
+  const blend = goalBlendFor(ctx.client, planGoalsOf(ctx.client.id))
   const latest = proposalsOf(ctx.client.id)[0]
   return (
     <div className="space-y-3">

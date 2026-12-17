@@ -4,7 +4,8 @@
  * attach where it helps), and the values that fill template placeholders.
  */
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { goalsOf, holdingsOf, meetingNotesOf, proposalsOf } from '@/api/customers'
+import { cashOf } from '@/api/cash'
+import { planGoalsOf, holdingsOf, meetingNotesOf, proposalsOf } from '@/api/customers'
 import { lastDebit, productById } from '@/api/orders'
 import { pendingProposalOf, pendingRebalancesOf } from '@/api/rebalanceStatus'
 import { eventsBetween } from '@/api/calendar'
@@ -105,8 +106,8 @@ export function nudgesFor(c: Client, now: Date): Nudge[] {
     })
   }
 
-  // Cash sitting in savings
-  const cash = holdingsOf(c.id).filter((h) => h.assetClass === 'cash').reduce((s, h) => s + h.value, 0)
+  // Cash sitting in savings, less what a Cash Reserve goal keeps there
+  const cash = cashOf(c).lines.filter((l) => l.kind === 'bank').reduce((s, l) => s + l.value - l.reserved, 0)
   if (cash >= 1000000) {
     out.push({
       id: 'idle-cash',
@@ -162,7 +163,7 @@ export function nudgesFor(c: Client, now: Date): Nudge[] {
   }
 
   // A goal that's off track
-  const short = goalsOf(c.id)
+  const short = planGoalsOf(c.id)
     .map((g) => ({ g, p: goalProgress(g, now) }))
     .filter((x) => !x.p.onTrack)
     .sort((a, b) => b.p.shortfall - a.p.shortfall)[0]

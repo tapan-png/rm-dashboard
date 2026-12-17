@@ -69,7 +69,7 @@ function seeded(): Record<string, ClientModelPortfolio> {
       clientId: p.clientId,
       modelId: p.modelId,
       lines: p.lines.filter((l) => l.weight > 0),
-      goalIds: GOALS.filter((g) => g.clientId === p.clientId && g.kind !== 'emergency').map((g) => g.id),
+      goalIds: GOALS.filter((g) => g.clientId === p.clientId && g.kind !== 'emergency' && g.kind !== 'cash-reserve').map((g) => g.id),
       sip: p.sip,
       sipDay: 5,
       invested,

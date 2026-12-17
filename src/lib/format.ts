@@ -1,4 +1,4 @@
-import { format, parseISO } from 'date-fns'
+import { differenceInCalendarDays, differenceInMinutes, format, parseISO } from 'date-fns'
 
 const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
 
@@ -72,4 +72,16 @@ export function ordinal(n: number) {
   const s = ['th', 'st', 'nd', 'rd']
   const v = n % 100
   return n + (s[(v - 20) % 10] ?? s[v] ?? s[0])
+}
+
+/** "Just now", "25 min ago", "3 h ago", "Yesterday", "4 days ago", then the date */
+export function formatAgo(at: Date, now: Date) {
+  const mins = differenceInMinutes(now, at)
+  if (mins < 1) return 'Just now'
+  if (mins < 60) return `${mins} min ago`
+  if (mins < 12 * 60) return `${Math.floor(mins / 60)} h ago`
+  const days = differenceInCalendarDays(now, at)
+  if (days === 0) return `Today, ${format(at, 'h:mm a')}`
+  if (days === 1) return 'Yesterday'
+  return days <= 6 ? `${days} days ago` : format(at, 'd MMM')
 }

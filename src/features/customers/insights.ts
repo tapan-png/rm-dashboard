@@ -5,6 +5,7 @@
  */
 import { differenceInCalendarDays, differenceInMonths, parseISO } from 'date-fns'
 import { accountsOf, activityOf, callRequestsOf, holdingsOf, incompleteFlowsOf, proposalsOf } from '@/api/customers'
+import { cashOf } from '@/api/cash'
 import { lastContactOf } from '@/api/meetingLogs'
 import { pendingProposalOf, pendingRebalancesOf, portfolioForRebalance } from '@/api/rebalanceStatus'
 import { NO_CONTACT_DAYS } from '@/features/calendar/outreach'
@@ -12,6 +13,7 @@ import { formatCompactINR } from '@/lib/format'
 import { aumHistory, trackingLevel, type TrackingLevel } from '@/mocks/portfolio'
 import { PRODUCTS } from '@/mocks/products'
 import { SIPS } from '@/mocks/sips'
+import type { CashPosition } from '@/types/cash'
 import type { Client } from '@/types/client'
 import type { AppActivity } from '@/types/engagement'
 import type { AssetBucket, PortfolioHolding } from '@/types/portfolio'
@@ -180,8 +182,13 @@ export interface CustomerSummary {
   daysSinceContact: number | null
   /** Last thing they did in the app */
   lastActive?: AppActivity
+  /** Savings balances left after Cash Reserve goals, ₹ */
   idleCash: number
+  /** Bank balances kept for Cash Reserve goals, ₹ */
+  reservedInBank: number
   maturingSoon: number
+  /** Cash Available: banks, wallets and liquid products, and what Cash Reserve goals keep of it */
+  cash: CashPosition
 }
 
 const IDLE_CASH_MIN = 1000000
@@ -201,7 +208,10 @@ export function summarize(c: Client, now: Date): CustomerSummary {
   const tracking = trackingLevel(c)
   const last = lastContactOf(c)
   const days = last ? differenceInCalendarDays(now, last) : null
-  const idleCash = holdings.filter((h) => h.assetClass === 'cash').reduce((s, h) => s + h.value, 0)
+  const cash = cashOf(c)
+  // Money in a Cash Reserve is meant to sit there, so it isn't idle
+  const reservedInBank = cash.lines.filter((l) => l.kind === 'bank').reduce((s, l) => s + l.reserved, 0)
+  const idleCash = cash.byKind.bank - reservedInBank
   const maturingSoon = holdings
     .filter((h) => h.maturity && h.source !== 'manual')
     .filter((h) => {
@@ -246,7 +256,9 @@ export function summarize(c: Client, now: Date): CustomerSummary {
     daysSinceContact: days,
     lastActive: activity[0],
     idleCash,
+    reservedInBank,
     maturingSoon,
+    cash,
   }
 }
 
@@ -337,7 +349,7 @@ export function nudgesFor(s: CustomerSummary, holdings: PortfolioHolding[]): Nud
   if (can('model') && !proposalOpen && (externalMf > 0 || c.stage === 'app'))
     out.push({ family: 'model', title: 'Tailored model portfolio', why: externalMf ? `${formatCompactINR(externalMf)} sits in funds outside Billions. Bring it into one plan for their ${c.riskProfile} profile.` : `A ready plan for their ${c.riskProfile} profile is the easiest first investment.` })
   if (s.idleCash >= IDLE_CASH_MIN && (can('bonds') || can('fd')))
-    out.push({ family: can('bonds') ? 'bonds' : 'fd', title: can('bonds') ? 'Bonds for idle cash' : 'FD for idle cash', why: `${formatCompactINR(s.idleCash)} is in savings accounts earning about 3%.` })
+    out.push({ family: can('bonds') ? 'bonds' : 'fd', title: can('bonds') ? 'Bonds for idle cash' : 'FD for idle cash', why: `${formatCompactINR(s.idleCash)} is in savings accounts earning about 3%${s.reservedInBank ? `, on top of the ${formatCompactINR(s.reservedInBank)} kept as a Cash Reserve` : ''}.` })
   if (s.maturingSoon > 0)
     out.push({ family: 'bonds', title: 'Reinvest a maturing FD', why: `${formatCompactINR(s.maturingSoon)} matures in the next 30 days.` })
   if (can('private')) out.push({ family: 'private', title: 'Private funds', why: 'Accredited and holds no private markets yet. Two Cat II funds are open now.' })
@@ -414,7 +426,7 @@ export function equitySplit(holdings: PortfolioHolding[]) {
       addCap('small', (equityValue * (f.smallCapPct ?? 0)) / eq)
       const total = p.holdings.reduce((s, x) => s + x.weight, 0)
       for (const x of p.holdings) addSector(x.sector, (equityValue * x.weight) / (total || 1))
-    } else if (h.assetClass === 'mf' && !/liquid/i.test(h.name)) {
+    } else if (h.assetClass === 'mf' && !/liquid|arbitrage/i.test(h.name)) {
       // Funds outside the shelf: estimate from the category in the name
       const n = h.name.toLowerCase()
       const [l, m, sm] = n.includes('index') ? [100, 0, 0] : n.includes('midcap') && !n.includes('large') ? [10, 70, 20] : n.includes('large & midcap') ? [50, 40, 10] : n.includes('small') ? [5, 15, 80] : n.includes('value') ? [70, 20, 10] : [65, 20, 15]
