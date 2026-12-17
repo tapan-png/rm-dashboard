@@ -15,7 +15,7 @@ type KindFilter = IcKind | 'all'
 type SortKey = 'oldest' | 'newest' | 'ticket' | 'priority'
 
 const SORT_LABEL: Record<SortKey, string> = { oldest: 'Waiting longest', newest: 'Newest first', ticket: 'Largest ticket', priority: 'Priority' }
-const KINDS: IcKind[] = ['proposal', 'model', 'tilt', 'event']
+const KINDS: IcKind[] = ['proposal', 'model', 'tilt', 'event', 'us-rebalance']
 const PRIORITY_RANK: Record<IcPriority, number> = { high: 0, medium: 1, low: 2 }
 const money = (r: IcRequest) => r.ticket ?? r.impactAum ?? 0
 

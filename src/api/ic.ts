@@ -7,12 +7,14 @@
 import { differenceInCalendarDays, differenceInMinutes, parseISO } from 'date-fns'
 import { allEvents, allModels, decideEvent, decideOverlay, setModelStatus, universe } from '@/api/allocate'
 import { customerById, getProposals, icDecision, modelById } from '@/api/customers'
+import { allUsEvents, decideUsRebalance, usBasketById } from '@/api/usStrategies'
 import { formatCompactINR, formatDate } from '@/lib/format'
 import { IC_HISTORY, IC_SUBMITTED } from '@/mocks/ic'
 import { rmName } from '@/mocks/team'
 import type { MasterModel, RebalanceEvent, TacticalOverlay, UniverseFund } from '@/types/allocate'
 import type { Client } from '@/types/client'
 import type { ModelPortfolio, Proposal } from '@/types/engagement'
+import type { UsBasket, UsRebalanceEvent } from '@/types/usStrategies'
 
 const LOG_KEY = 'rm-dashboard:ic-decisions'
 const SEEN_KEY = 'rm-dashboard:ic-seen'
@@ -36,13 +38,14 @@ function write(key: string, value: unknown) {
 
 /* ---------- Types ---------- */
 
-export type IcKind = 'proposal' | 'model' | 'tilt' | 'event'
+export type IcKind = 'proposal' | 'model' | 'tilt' | 'event' | 'us-rebalance'
 
 export const IC_KIND_LABEL: Record<IcKind, string> = {
   proposal: 'Tailored proposal',
   model: 'Model portfolio',
   tilt: 'Tactical tilt',
   event: 'Rebalance event',
+  'us-rebalance': 'US basket rebalance',
 }
 
 export type IcPriority = 'high' | 'medium' | 'low'
@@ -81,6 +84,7 @@ export type IcRequest =
   | (RequestBase & { kind: 'model'; model: MasterModel; isNew: boolean })
   | (RequestBase & { kind: 'tilt'; model: MasterModel; overlay: TacticalOverlay })
   | (RequestBase & { kind: 'event'; event: RebalanceEvent })
+  | (RequestBase & { kind: 'us-rebalance'; usEvent: UsRebalanceEvent; basket?: UsBasket })
 
 export interface IcDecisionRecord {
   id: string
@@ -247,6 +251,29 @@ function eventRequest(e: RebalanceEvent, models: MasterModel[]): IcRequest {
   }
 }
 
+const US_LINK = '/billions-products/us-strategies'
+
+function usRebalanceRequest(e: UsRebalanceEvent): IcRequest {
+  const basket = usBasketById(e.basketId)
+  const moved = e.changes.reduce((s, c) => s + Math.abs(c.to - c.from), 0) / 2
+  return {
+    kind: 'us-rebalance',
+    key: `us-rebalance:${e.id}`,
+    ref: e.ref,
+    title: e.title,
+    subtitle: `${basket?.name ?? 'US basket'} · ${e.changes.length} changes · ${moved}% of the basket moves`,
+    raisedBy: e.suggestedBy,
+    submittedAt: dayIso(e.createdAt),
+    reasons: ['Every change to a US basket needs the IC; once approved it applies to all invested clients without their approval'],
+    priority: moved >= 5 ? 'medium' : 'low',
+    priorityWhy: [`${moved}% of the basket moves`, 'No client approval step'],
+    lowRisk: false,
+    link: `${US_LINK}?tab=rebalances&event=${e.id}`,
+    usEvent: e,
+    basket,
+  }
+}
+
 /* ---------- Decision log ---------- */
 
 const log = () => read<IcDecisionRecord[]>(LOG_KEY, [])
@@ -293,6 +320,23 @@ function derivedDecisions(proposals: Proposal[], events: RebalanceEvent[]): IcDe
       link: `${MODELS_LINK}?tab=rebalancing&event=${e.id}`,
     })
   }
+  for (const e of allUsEvents()) {
+    if (!e.decidedAt || e.status === 'suggested') continue
+    out.push({
+      id: `d-${e.id}`,
+      key: `us-rebalance:${e.id}`,
+      kind: 'us-rebalance',
+      ref: e.ref,
+      title: e.title,
+      subtitle: `US basket rebalance · ${usBasketById(e.basketId)?.name ?? 'US basket'}`,
+      approve: e.status !== 'rejected',
+      note: e.icNote ?? '',
+      by: e.decidedBy ?? 'IC',
+      at: e.decidedAt,
+      submittedAt: dayIso(e.createdAt),
+      link: `${US_LINK}?tab=rebalances&event=${e.id}`,
+    })
+  }
   return out
 }
 
@@ -308,6 +352,9 @@ export async function getIcData(): Promise<IcData> {
     ...models.filter((m) => m.status === 'ic-review').map(modelRequest),
     ...models.flatMap((m) => m.overlays.filter((o) => o.status === 'proposed').map((o) => tiltRequest(m, o))),
     ...events.filter((e) => e.status === 'ic-review').map((e) => eventRequest(e, models)),
+    ...allUsEvents()
+      .filter((e) => e.status === 'suggested')
+      .map(usRebalanceRequest),
   ]
   // The log (this page and seeded history) wins over what the records alone say
   const own = [...log(), ...IC_HISTORY]
@@ -328,6 +375,8 @@ async function apply(r: IcRequest, approve: boolean, note: string, by: string) {
       return decideOverlay(r.model.id, r.overlay.id, approve)
     case 'event':
       return decideEvent(r.event.id, approve, note)
+    case 'us-rebalance':
+      return decideUsRebalance(r.usEvent.id, approve, note, by).then(() => undefined)
   }
 }
 

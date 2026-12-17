@@ -88,6 +88,12 @@ export const NAV_SECTIONS: NavSection[] = [
             ],
           },
           {
+            id: 'product-performance',
+            title: 'Product performance',
+            path: '/dashboard/products',
+            description: 'How each Billions product is doing in your book.',
+          },
+          {
             id: 'leaderboard',
             title: 'Leaderboard',
             path: '/dashboard/leaderboard',
@@ -214,12 +220,7 @@ export const NAV_SECTIONS: NavSection[] = [
             id: 'us-strategies',
             title: 'US Strategies',
             path: '/billions-products/us-strategies',
-            description: 'US equity strategies offered by Billions.',
-            planned: [
-              'Strategy list with holdings and allocation',
-              'Returns in USD and INR',
-              'LRS limits and how a client invests',
-            ],
+            description: 'Baskets of US stocks and ETFs, rebalanced by the Investment Committee.',
           },
         ],
       },

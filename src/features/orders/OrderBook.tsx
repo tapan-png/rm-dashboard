@@ -24,7 +24,7 @@ import { useNow } from '@/hooks/useNow'
 import { cn } from '@/lib/utils'
 import { PRODUCT_TYPE_LABEL, type ProductType } from '@/types/product'
 import { ORDER_STATUS_LABEL, ORDER_TYPE_LABEL, type BulkBatch, type Order, type OrderStatus, type OrderType } from '@/types/order'
-import { OrderAmount, OrderProduct, OrderStatusBadge } from './OrderBits'
+import { OrderAmount, OrderProduct, OrderStatusBadge, usBasketName } from './OrderBits'
 import { OPEN_STATUSES } from './orderMeta'
 import { OrderSheet } from './OrderSheet'
 
@@ -178,7 +178,7 @@ export function OrderBook() {
       return {
         ...o,
         clientName: clientById(o.clientId)?.name ?? 'Unknown',
-        productName: p?.name ?? '',
+        productName: p?.name ?? usBasketName(o.productId) ?? '',
         productType: p?.type ?? 'mf',
         batchTitle: o.batchId ? titles.get(o.batchId) : undefined,
       }

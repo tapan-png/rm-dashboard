@@ -21,6 +21,7 @@ const PLURAL: Record<IcKind, [string, string]> = {
   model: ['model', 'models'],
   tilt: ['tilt', 'tilts'],
   event: ['event', 'events'],
+  'us-rebalance': ['US rebalance', 'US rebalances'],
 }
 
 /**

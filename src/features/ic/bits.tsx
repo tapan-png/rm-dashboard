@@ -7,6 +7,7 @@ const KIND_STYLE: Record<IcKind, string> = {
   model: 'bg-muted text-foreground',
   tilt: 'bg-caution-100 text-caution-1000',
   event: 'bg-positive-100 text-positive-900',
+  'us-rebalance': 'bg-brand-100 text-brand-800',
 }
 
 const PRIORITY_STYLE: Record<IcPriority, string> = {

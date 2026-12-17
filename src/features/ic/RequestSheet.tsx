@@ -13,6 +13,7 @@ import type { MasterModel, UniverseFund } from '@/types/allocate'
 import { KindPill, PriorityPill } from './bits'
 import { waitingLabel } from './icFormat'
 import { EventDetail, ModelDetailView, ProposalDetail, TiltDetail } from './RequestDetails'
+import { IcRebalanceDetail } from '@/features/usStrategies/IcRebalanceDetail'
 
 interface Props {
   request: IcRequest | null
@@ -38,6 +39,7 @@ const LINK_LABEL: Record<IcRequest['kind'], string> = {
   model: 'Open in MF Portfolio',
   tilt: 'Open in MF Portfolio',
   event: 'Open in Rebalancing',
+  'us-rebalance': 'Open in US Strategies',
 }
 
 function Body({ r, models, universe, onClose, onDecided }: Omit<Props, 'request'> & { r: IcRequest }) {
@@ -88,6 +90,7 @@ function Body({ r, models, universe, onClose, onDecided }: Omit<Props, 'request'
         {r.kind === 'model' && <ModelDetailView r={r} universe={universe} />}
         {r.kind === 'tilt' && <TiltDetail r={r} />}
         {r.kind === 'event' && <EventDetail r={r} models={models} universe={universe} />}
+        {r.kind === 'us-rebalance' && <IcRebalanceDetail event={r.usEvent} basket={r.basket} />}
         <Link to={r.link} className="mt-6 inline-flex items-center gap-1 text-sm text-brand-800 hover:underline">
           {LINK_LABEL[r.kind]}
           <ExternalLink className="size-3.5" />
@@ -139,5 +142,7 @@ function approvedText(r: IcRequest) {
       return `Tactical tilt on ${r.model.name} approved and active.`
     case 'event':
       return `${r.ref} approved and published; proposals are going out.`
+    case 'us-rebalance':
+      return `${r.ref} approved; trades are running in every invested client’s account.`
   }
 }

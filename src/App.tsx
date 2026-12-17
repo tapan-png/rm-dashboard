@@ -28,6 +28,8 @@ const HomePage = lazy(() => import('@/pages/HomePage').then((m) => ({ default: m
 const LeaderboardPage = lazy(() => import('@/pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })))
 const InvestmentCommitteePage = lazy(() => import('@/pages/InvestmentCommitteePage').then((m) => ({ default: m.InvestmentCommitteePage })))
 const MfPortfolioPage = lazy(() => import('@/pages/MfPortfolioPage').then((m) => ({ default: m.MfPortfolioPage })))
+const UsStrategiesPage = lazy(() => import('@/pages/UsStrategiesPage').then((m) => ({ default: m.UsStrategiesPage })))
+const ProductPerformancePage = lazy(() => import('@/pages/ProductPerformancePage').then((m) => ({ default: m.ProductPerformancePage })))
 const SipsPage = lazy(() => import('@/pages/SipsPage').then((m) => ({ default: m.SipsPage })))
 const HouseViewPage = lazy(() => import('@/pages/HouseViewPage').then((m) => ({ default: m.HouseViewPage })))
 const ResourcesPage = lazy(() => import('@/pages/ResourcesPage').then((m) => ({ default: m.ResourcesPage })))
@@ -113,6 +115,16 @@ const BUILT_PAGES: Record<string, ReactNode> = {
   'mf-portfolio': (
     <Suspense fallback={<PageSkeleton />}>
       <MfPortfolioPage />
+    </Suspense>
+  ),
+  'us-strategies': (
+    <Suspense fallback={<PageSkeleton />}>
+      <UsStrategiesPage />
+    </Suspense>
+  ),
+  'product-performance': (
+    <Suspense fallback={<PageSkeleton />}>
+      <ProductPerformancePage />
     </Suspense>
   ),
   'orders-sips': (
