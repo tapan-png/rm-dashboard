@@ -65,7 +65,7 @@ export function ProductPerformance() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Product performance"
+        title="Product Performance"
         description={firm ? 'How each Billions product is doing across the firm: every RM’s clients.' : 'How each Billions product is doing in your book.'}
       />
 

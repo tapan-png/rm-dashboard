@@ -89,7 +89,7 @@ export const NAV_SECTIONS: NavSection[] = [
           },
           {
             id: 'product-performance',
-            title: 'Product performance',
+            title: 'Product Performance',
             path: '/dashboard/products',
             description: 'How each Billions product is doing in your book.',
           },
@@ -367,12 +367,7 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/user-management',
         icon: ShieldCheck,
         adminOnly: true,
-        description: 'Manage who can use the platform and what they can do.',
-        planned: [
-          'Users with their role: Associate RM, RM, Senior RM or Admin',
-          'Invite, deactivate and change roles',
-          'Assign customers to RMs',
-        ],
+        description: 'Invite people, set their role, manage how they sign in and remove access.',
       },
     ],
   },
